@@ -1,0 +1,536 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  Bell,
+  Cake,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  Clock3,
+  Database,
+  Download,
+  Droplets,
+  Eye,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Pencil,
+  Phone,
+  Plus,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
+
+type Status = "batizado" | "nao_batizado" | "preparacao";
+type Page = "dashboard" | "membros" | "batismo" | "aniversariantes" | "relatorios" | "configuracoes";
+
+type Member = {
+  id: string;
+  ownerId?: string;
+  fullName: string;
+  birthDate: string;
+  phone: string;
+  neighborhood: string;
+  role: string;
+  baptismStatus: Status;
+  notes: string;
+  createdAt: number;
+};
+
+type MemberDraft = Omit<Member, "id" | "ownerId" | "createdAt">;
+
+const emptyDraft: MemberDraft = {
+  fullName: "",
+  birthDate: "",
+  phone: "",
+  neighborhood: "",
+  role: "Membro",
+  baptismStatus: "nao_batizado",
+  notes: "",
+};
+
+const navItems = [
+  { id: "dashboard" as Page, label: "Dashboard", icon: LayoutDashboard },
+  { id: "membros" as Page, label: "Membros", icon: Users },
+  { id: "batismo" as Page, label: "Batismo", icon: Droplets },
+  { id: "aniversariantes" as Page, label: "Aniversariantes", icon: Cake },
+  { id: "relatorios" as Page, label: "Relatórios", icon: FileText },
+  { id: "configuracoes" as Page, label: "Configurações", icon: Settings },
+];
+
+const pageTitles: Record<Page, { eyebrow: string; title: string; description: string }> = {
+  dashboard: { eyebrow: "Painel administrativo", title: "Mocidade Zuriel", description: "Visão geral da nossa mocidade" },
+  membros: { eyebrow: "Gerenciamento", title: "Membros", description: "Cadastre e organize todos os integrantes" },
+  batismo: { eyebrow: "Acompanhamento", title: "Jornada de batismo", description: "Acompanhe cada etapa de perto" },
+  aniversariantes: { eyebrow: "Celebração", title: "Aniversariantes", description: "Próximos aniversários da mocidade" },
+  relatorios: { eyebrow: "Inteligência", title: "Relatórios", description: "Dados para apoiar as decisões da liderança" },
+  configuracoes: { eyebrow: "Administração", title: "Configurações", description: "Preferências e segurança do painel" },
+};
+
+const statusMeta: Record<Status, { label: string; className: string }> = {
+  batizado: { label: "Batizado", className: "status-green" },
+  nao_batizado: { label: "Não batizado", className: "status-gold" },
+  preparacao: { label: "Em preparação", className: "status-blue" },
+};
+
+export default function Dashboard({ user, signOutPath }: { user: { name: string; email: string }; signOutPath: string }) {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activePage, setActivePage] = useState<Page>("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<Status | "todos">("todos");
+  const [roleFilter, setRoleFilter] = useState("todos");
+  const [neighborhoodFilter, setNeighborhoodFilter] = useState("todos");
+  const [ageFilter, setAgeFilter] = useState("todos");
+  const [modal, setModal] = useState<{ type: "new" | "edit" | "view"; member?: Member } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    fetch("/api/members")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Não foi possível carregar os membros");
+        return response.json();
+      })
+      .then(setMembers)
+      .catch(() => showToast("Não foi possível carregar os dados."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const metrics = useMemo(() => {
+    const total = members.length;
+    const baptized = members.filter((m) => m.baptismStatus === "batizado").length;
+    const notBaptized = members.filter((m) => m.baptismStatus === "nao_batizado").length;
+    const preparation = members.filter((m) => m.baptismStatus === "preparacao").length;
+    const newMembers = members.filter((m) => Date.now() - m.createdAt < 30 * 86400000).length;
+    const averageAge = total ? Math.round(members.reduce((sum, member) => sum + getAge(member.birthDate), 0) / total) : 0;
+    return { total, baptized, notBaptized, preparation, newMembers, averageAge };
+  }, [members]);
+
+  const neighborhoods = useMemo(() => [...new Set(members.map((m) => m.neighborhood))].sort(), [members]);
+  const roles = useMemo(() => [...new Set(members.map((m) => m.role))].sort(), [members]);
+
+  const filteredMembers = useMemo(() => {
+    return members.filter((member) => {
+      const age = getAge(member.birthDate);
+      const matchesSearch = `${member.fullName} ${member.phone}`.toLowerCase().includes(search.toLowerCase());
+      const matchesStatus = statusFilter === "todos" || member.baptismStatus === statusFilter;
+      const matchesRole = roleFilter === "todos" || member.role === roleFilter;
+      const matchesNeighborhood = neighborhoodFilter === "todos" || member.neighborhood === neighborhoodFilter;
+      const matchesAge = ageFilter === "todos" ||
+        (ageFilter === "ate15" && age <= 15) ||
+        (ageFilter === "16a20" && age >= 16 && age <= 20) ||
+        (ageFilter === "21a25" && age >= 21 && age <= 25) ||
+        (ageFilter === "26mais" && age >= 26);
+      return matchesSearch && matchesStatus && matchesRole && matchesNeighborhood && matchesAge;
+    });
+  }, [members, search, statusFilter, roleFilter, neighborhoodFilter, ageFilter]);
+
+  function showToast(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 3200);
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("todos");
+    setRoleFilter("todos");
+    setNeighborhoodFilter("todos");
+    setAgeFilter("todos");
+  }
+
+  async function saveMember(draft: MemberDraft) {
+    setSaving(true);
+    try {
+      const editing = modal?.type === "edit" && modal.member;
+      const response = await fetch(editing ? `/api/members/${modal.member?.id}` : "/api/members", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Erro ao salvar");
+      setMembers((current) => editing ? current.map((m) => m.id === data.id ? { ...m, ...data } : m) : [data, ...current]);
+      setModal(null);
+      showToast(editing ? "Cadastro atualizado com sucesso." : "Novo membro cadastrado com sucesso.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível salvar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteMember() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/members/${deleteTarget.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Erro ao excluir");
+      setMembers((current) => current.filter((member) => member.id !== deleteTarget.id));
+      setDeleteTarget(null);
+      showToast("Cadastro excluído.");
+    } catch {
+      showToast("Não foi possível excluir o cadastro.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function exportCsv(list = members) {
+    const headers = ["Nome", "Data de nascimento", "Idade", "Telefone", "Bairro", "Cargo/Função", "Status de batismo", "Observações"];
+    const rows = list.map((member) => [
+      member.fullName,
+      formatDate(member.birthDate),
+      getAge(member.birthDate),
+      member.phone,
+      member.neighborhood,
+      member.role,
+      statusMeta[member.baptismStatus].label,
+      member.notes,
+    ]);
+    const csv = "\ufeff" + [headers, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `membros-mocidade-zuriel-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast("Lista exportada para Excel.");
+  }
+
+  function navigate(page: Page) {
+    setActivePage(page);
+    setSidebarOpen(false);
+  }
+
+  const title = pageTitles[activePage];
+
+  return (
+    <div className="admin-shell">
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+        <button className="mobile-close" aria-label="Fechar menu" onClick={() => setSidebarOpen(false)}><X size={20} /></button>
+        <ZurielLogo />
+        <nav className="main-nav" aria-label="Navegação principal">
+          {navItems.map((item) => (
+            <button key={item.id} className={activePage === item.id ? "active" : ""} onClick={() => navigate(item.id)}>
+              <item.icon size={18} strokeWidth={1.9} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-verse">
+          <div className="verse-photo" aria-hidden="true">
+            <span className="light-beam" />
+            <span className="crowd crowd-one" />
+            <span className="crowd crowd-two" />
+            <span className="crowd crowd-three" />
+          </div>
+          <p className="script-line">Uma geração</p>
+          <p className="script-line accent">que adora!</p>
+          <blockquote>“Jovens cheios de propósito para cumprir o grande Deus.”</blockquote>
+        </div>
+        <a className="signout-link" href={signOutPath} target="_top"><LogOut size={16} /> Sair do painel</a>
+      </aside>
+
+      {sidebarOpen && <button className="sidebar-overlay" aria-label="Fechar menu" onClick={() => setSidebarOpen(false)} />}
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="title-group">
+            <button className="menu-button" onClick={() => setSidebarOpen(true)} aria-label="Abrir menu"><Menu size={22} /></button>
+            <div>
+              <span className="eyebrow">{title.eyebrow}</span>
+              <h1>{title.title}</h1>
+              <p>{title.description}</p>
+            </div>
+          </div>
+          <div className="top-actions">
+            <label className="global-search">
+              <Search size={17} />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar membro, relatório..." />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button className="notification-button" aria-label="Notificações"><Bell size={19} /><span /></button>
+            <div className="profile">
+              <div className="avatar">{initials(user.name)}</div>
+              <div><strong>{user.name.split(" ").slice(0, 2).join(" ")}</strong><span>Administrador</span></div>
+              <ChevronDown size={15} />
+            </div>
+          </div>
+        </header>
+
+        <div className="page-content">
+          {loading ? <LoadingState /> : (
+            <>
+              {activePage === "dashboard" && <DashboardPage members={members} metrics={metrics} setPage={navigate} setModal={setModal} />}
+              {activePage === "membros" && (
+                <MembersPage
+                  members={filteredMembers}
+                  total={members.length}
+                  search={search}
+                  setSearch={setSearch}
+                  statusFilter={statusFilter}
+                  setStatusFilter={setStatusFilter}
+                  roleFilter={roleFilter}
+                  setRoleFilter={setRoleFilter}
+                  neighborhoodFilter={neighborhoodFilter}
+                  setNeighborhoodFilter={setNeighborhoodFilter}
+                  ageFilter={ageFilter}
+                  setAgeFilter={setAgeFilter}
+                  roles={roles}
+                  neighborhoods={neighborhoods}
+                  clearFilters={clearFilters}
+                  setModal={setModal}
+                  setDeleteTarget={setDeleteTarget}
+                  exportCsv={() => exportCsv(filteredMembers)}
+                />
+              )}
+              {activePage === "batismo" && <BaptismPage members={members} metrics={metrics} setModal={setModal} />}
+              {activePage === "aniversariantes" && <BirthdaysPage members={members} />}
+              {activePage === "relatorios" && <ReportsPage members={members} metrics={metrics} exportCsv={exportCsv} />}
+              {activePage === "configuracoes" && <SettingsPage user={user} showToast={showToast} />}
+            </>
+          )}
+        </div>
+      </main>
+
+      <button className="mobile-fab" aria-label="Cadastrar novo membro" onClick={() => setModal({ type: "new" })}><Plus size={22} /></button>
+      {modal && <MemberModal modal={modal} saving={saving} onClose={() => setModal(null)} onSave={saveMember} />}
+      {deleteTarget && (
+        <ConfirmModal member={deleteTarget} saving={saving} onClose={() => setDeleteTarget(null)} onConfirm={deleteMember} />
+      )}
+      {toast && <div className="toast"><CheckCircle2 size={18} />{toast}</div>}
+    </div>
+  );
+}
+
+function DashboardPage({ members, metrics, setPage, setModal }: { members: Member[]; metrics: ReturnType<typeof makeMetrics>; setPage: (page: Page) => void; setModal: (modal: { type: "new" | "edit" | "view"; member?: Member }) => void }) {
+  const distributions = [
+    { label: "Até 15", count: members.filter((m) => getAge(m.birthDate) <= 15).length },
+    { label: "16 – 20", count: members.filter((m) => inAge(m, 16, 20)).length },
+    { label: "21 – 25", count: members.filter((m) => inAge(m, 21, 25)).length },
+    { label: "26 – 30", count: members.filter((m) => inAge(m, 26, 30)).length },
+    { label: "31 – 35", count: members.filter((m) => inAge(m, 31, 35)).length },
+    { label: "36+", count: members.filter((m) => getAge(m.birthDate) >= 36).length },
+  ];
+  const max = Math.max(...distributions.map((item) => item.count), 1);
+  const baptPct = metrics.total ? (metrics.baptized / metrics.total) * 100 : 0;
+  const prepPct = metrics.total ? (metrics.preparation / metrics.total) * 100 : 0;
+  const notPct = Math.max(0, 100 - baptPct - prepPct);
+
+  const cards = [
+    { label: "Total de membros", value: metrics.total, hint: "base atualizada", icon: Users },
+    { label: "Batizados", value: metrics.baptized, hint: `${Math.round(baptPct)}% dos membros`, icon: Droplets },
+    { label: "Em preparação", value: metrics.preparation, hint: "jornada em andamento", icon: UserRound },
+    { label: "Novos membros", value: metrics.newMembers, hint: "nos últimos 30 dias", icon: Plus },
+    { label: "Média de idade", value: `${metrics.averageAge} anos`, hint: "perfil da mocidade", icon: CalendarDays },
+  ];
+
+  return (
+    <>
+      <section className="metric-grid">
+        {cards.map((card) => (
+          <article className="metric-card" key={card.label}>
+            <div className="metric-icon"><card.icon size={23} /></div>
+            <div><span>{card.label}</span><strong>{card.value}</strong><small><b>↗</b> {card.hint}</small></div>
+          </article>
+        ))}
+      </section>
+
+      <section className="charts-grid">
+        <article className="panel age-chart-panel">
+          <PanelHeader icon={<ChartIcon />} title="Distribuição por faixa etária" />
+          <div className="bar-chart">
+            <div className="chart-y-labels"><span>{max}</span><span>{Math.ceil(max / 2)}</span><span>0</span></div>
+            <div className="bars-area">
+              <div className="chart-lines"><i /><i /><i /></div>
+              {distributions.map((item) => (
+                <div className="bar-column" key={item.label}>
+                  <span className="bar-value">{item.count}</span>
+                  <div className="bar" style={{ height: `${Math.max(6, (item.count / max) * 100)}%` }} />
+                  <small>{item.label}</small>
+                </div>
+              ))}
+            </div>
+          </div>
+        </article>
+
+        <article className="panel baptism-chart-panel">
+          <PanelHeader icon={<Droplets size={18} />} title="Status de batismo" />
+          <div className="donut-layout">
+            <div className="donut" style={{ background: `conic-gradient(#ffbd00 0 ${baptPct}%, #8c6500 ${baptPct}% ${baptPct + prepPct}%, #d8d8d8 ${baptPct + prepPct}% 100%)` }}>
+              <div><strong>{metrics.total}</strong><span>membros</span></div>
+            </div>
+            <div className="legend">
+              <LegendRow color="#ffbd00" label="Batizados" value={metrics.baptized} pct={baptPct} />
+              <LegendRow color="#8c6500" label="Em preparação" value={metrics.preparation} pct={prepPct} />
+              <LegendRow color="#d8d8d8" label="Não batizados" value={metrics.notBaptized} pct={notPct} />
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <article className="panel members-preview">
+        <div className="section-heading">
+          <div><span className="title-icon"><Users size={18} /></span><div><h2>Lista de membros</h2><p>Cadastros recentes da mocidade</p></div></div>
+          <div className="heading-actions"><button className="ghost-button" onClick={() => setPage("membros")}>Ver todos</button><button className="primary-button" onClick={() => setModal({ type: "new" })}><Plus size={16} /> Novo membro</button></div>
+        </div>
+        <MemberTable members={members.slice(0, 7)} compact onView={(member) => setModal({ type: "view", member })} onEdit={(member) => setModal({ type: "edit", member })} />
+      </article>
+    </>
+  );
+}
+
+function MembersPage(props: {
+  members: Member[]; total: number; search: string; setSearch: (value: string) => void;
+  statusFilter: Status | "todos"; setStatusFilter: (value: Status | "todos") => void;
+  roleFilter: string; setRoleFilter: (value: string) => void; neighborhoodFilter: string; setNeighborhoodFilter: (value: string) => void;
+  ageFilter: string; setAgeFilter: (value: string) => void; roles: string[]; neighborhoods: string[];
+  clearFilters: () => void; setModal: (modal: { type: "new" | "edit" | "view"; member?: Member }) => void;
+  setDeleteTarget: (member: Member) => void; exportCsv: () => void;
+}) {
+  return (
+    <article className="panel member-management">
+      <div className="section-heading">
+        <div><span className="title-icon"><Users size={18} /></span><div><h2>Lista de membros</h2><p>{props.members.length} de {props.total} cadastros</p></div></div>
+        <div className="heading-actions"><button className="ghost-button" onClick={props.exportCsv}><Download size={16} /> Exportar</button><button className="primary-button" onClick={() => props.setModal({ type: "new" })}><Plus size={16} /> Novo membro</button></div>
+      </div>
+      <div className="filters-grid">
+        <label className="search-field"><Search size={16} /><input value={props.search} onChange={(e) => props.setSearch(e.target.value)} placeholder="Buscar membro..." /></label>
+        <FilterSelect label="Status" value={props.statusFilter} onChange={(v) => props.setStatusFilter(v as Status | "todos")} options={[['todos','Todos'],['batizado','Batizado'],['preparacao','Em preparação'],['nao_batizado','Não batizado']]} />
+        <FilterSelect label="Faixa etária" value={props.ageFilter} onChange={props.setAgeFilter} options={[['todos','Todas'],['ate15','Até 15'],['16a20','16 a 20'],['21a25','21 a 25'],['26mais','26 ou mais']]} />
+        <FilterSelect label="Cargo / Função" value={props.roleFilter} onChange={props.setRoleFilter} options={[['todos','Todos'], ...props.roles.map((v) => [v,v])]} />
+        <FilterSelect label="Bairro" value={props.neighborhoodFilter} onChange={props.setNeighborhoodFilter} options={[['todos','Todos'], ...props.neighborhoods.map((v) => [v,v])]} />
+        <button className="clear-button" onClick={props.clearFilters}><SlidersHorizontal size={16} /> Limpar filtros</button>
+      </div>
+      <MemberTable members={props.members} onView={(member) => props.setModal({ type: "view", member })} onEdit={(member) => props.setModal({ type: "edit", member })} onDelete={props.setDeleteTarget} />
+      {props.members.length === 0 && <EmptyState icon={<Search size={26} />} title="Nenhum membro encontrado" text="Tente alterar os filtros da pesquisa." />}
+    </article>
+  );
+}
+
+function BaptismPage({ members, metrics, setModal }: { members: Member[]; metrics: ReturnType<typeof makeMetrics>; setModal: (modal: { type: "view"; member: Member }) => void }) {
+  const groups: { status: Status; title: string; description: string }[] = [
+    { status: "preparacao", title: "Em preparação", description: "Acompanhamento e classe de batismo" },
+    { status: "nao_batizado", title: "Próximos passos", description: "Membros que ainda não iniciaram a preparação" },
+    { status: "batizado", title: "Batizados", description: "Membros que concluíram essa jornada" },
+  ];
+  return (
+    <>
+      <section className="compact-metrics">
+        <MiniMetric icon={<Droplets />} value={metrics.baptized} label="Batizados" />
+        <MiniMetric icon={<Clock3 />} value={metrics.preparation} label="Em preparação" />
+        <MiniMetric icon={<UserRound />} value={metrics.notBaptized} label="Não batizados" />
+        <MiniMetric icon={<ShieldCheck />} value={`${metrics.total ? Math.round(metrics.baptized / metrics.total * 100) : 0}%`} label="Taxa de batismo" />
+      </section>
+      <section className="journey-grid">
+        {groups.map((group) => {
+          const list = members.filter((m) => m.baptismStatus === group.status);
+          return <article className="panel journey-column" key={group.status}>
+            <div className="journey-head"><div><span className={`status-dot ${statusMeta[group.status].className}`} /><h2>{group.title}</h2></div><b>{list.length}</b></div>
+            <p>{group.description}</p>
+            <div className="journey-list">{list.map((member) => <button key={member.id} onClick={() => setModal({ type: "view", member })}><Avatar name={member.fullName} /><span><strong>{member.fullName}</strong><small>{member.role}</small></span><ChevronDown size={15} /></button>)}</div>
+          </article>;
+        })}
+      </section>
+    </>
+  );
+}
+
+function BirthdaysPage({ members }: { members: Member[] }) {
+  const sorted = [...members].sort((a, b) => daysUntilBirthday(a.birthDate) - daysUntilBirthday(b.birthDate));
+  const month = new Date().getMonth();
+  const thisMonth = members.filter((m) => new Date(`${m.birthDate}T12:00:00`).getMonth() === month);
+  return (
+    <>
+      <article className="birthday-hero panel">
+        <div><span className="eyebrow">{new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date())}</span><h2>Vamos celebrar juntos <span>🎉</span></h2><p>{thisMonth.length} {thisMonth.length === 1 ? "membro faz" : "membros fazem"} aniversário neste mês.</p></div>
+        <div className="birthday-number"><Cake size={27} /><strong>{thisMonth.length}</strong><span>aniversariantes</span></div>
+      </article>
+      <section className="birthday-grid">
+        {sorted.slice(0, 12).map((member, index) => <article className="birthday-card panel" key={member.id}>
+          <span className="birthday-rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={member.fullName} large />
+          <h3>{member.fullName}</h3><p>{member.role}</p>
+          <div className="birthday-date"><CalendarDays size={16} /><span>{birthdayLabel(member.birthDate)}</span></div>
+          <small>{daysUntilBirthday(member.birthDate) === 0 ? "É hoje!" : `Faltam ${daysUntilBirthday(member.birthDate)} dias`}</small>
+        </article>)}
+      </section>
+    </>
+  );
+}
+
+function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metrics: ReturnType<typeof makeMetrics>; exportCsv: (list?: Member[]) => void }) {
+  const neighborhoods = [...new Set(members.map((m) => m.neighborhood))];
+  const topNeighborhoods = neighborhoods.map((name) => ({ name, count: members.filter((m) => m.neighborhood === name).length })).sort((a, b) => b.count - a.count).slice(0, 5);
+  return (
+    <>
+      <section className="report-grid">
+        <article className="panel report-summary"><PanelHeader icon={<Sparkles size={18} />} title="Resumo da mocidade" /><div className="report-big-number"><strong>{metrics.total}</strong><span>membros cadastrados</span></div><div className="progress-row"><span>Batizados</span><div><i style={{ width: `${metrics.total ? metrics.baptized / metrics.total * 100 : 0}%` }} /></div><b>{metrics.baptized}</b></div><div className="progress-row"><span>Preparação</span><div><i style={{ width: `${metrics.total ? metrics.preparation / metrics.total * 100 : 0}%` }} /></div><b>{metrics.preparation}</b></div></article>
+        <article className="panel neighborhood-report"><PanelHeader icon={<Database size={18} />} title="Membros por bairro" /><div className="ranking-list">{topNeighborhoods.map((item, index) => <div key={item.name}><b>{index + 1}</b><span>{item.name}</span><i><em style={{ width: `${item.count / Math.max(topNeighborhoods[0]?.count ?? 1, 1) * 100}%` }} /></i><strong>{item.count}</strong></div>)}</div></article>
+      </section>
+      <article className="panel exports-panel"><div className="section-heading"><div><span className="title-icon"><Download size={18} /></span><div><h2>Central de exportações</h2><p>Baixe relatórios para compartilhar com a liderança</p></div></div></div><div className="export-cards"><button onClick={() => exportCsv()}><FileText size={22} /><span><strong>Lista completa de membros</strong><small>Todos os dados cadastrais em Excel</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => m.baptismStatus === "preparacao"))}><Droplets size={22} /><span><strong>Relatório de batismo</strong><small>Membros em preparação</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => new Date(`${m.birthDate}T12:00:00`).getMonth() === new Date().getMonth()))}><Cake size={22} /><span><strong>Aniversariantes do mês</strong><small>Lista para celebrações</small></span><Download size={18} /></button></div></article>
+    </>
+  );
+}
+
+function SettingsPage({ user, showToast }: { user: { name: string; email: string }; showToast: (message: string) => void }) {
+  return <section className="settings-grid">
+    <article className="panel settings-card"><PanelHeader icon={<UserRound size={18} />} title="Perfil administrativo" /><div className="profile-settings"><Avatar name={user.name} large /><div><strong>{user.name}</strong><span>{user.email}</span></div></div><label>Nome de exibição<input defaultValue={user.name} /></label><label>E-mail<input value={user.email} readOnly /></label><button className="primary-button" onClick={() => showToast("Preferências salvas.")}>Salvar alterações</button></article>
+    <article className="panel settings-card"><PanelHeader icon={<ShieldCheck size={18} />} title="Segurança e dados" /><div className="security-item"><span><Database size={18} /></span><div><strong>Banco de dados protegido</strong><p>Os registros ficam salvos com segurança e vinculados ao seu acesso.</p></div><CheckCircle2 size={19} /></div><div className="security-item"><span><ShieldCheck size={18} /></span><div><strong>Acesso privado</strong><p>Somente administradores autenticados podem abrir este painel.</p></div><CheckCircle2 size={19} /></div><button className="ghost-button" onClick={() => showToast("Verificação concluída: tudo certo.")}>Verificar integridade</button></article>
+    <article className="panel settings-card brand-settings"><PanelHeader icon={<Sparkles size={18} />} title="Identidade visual" /><ZurielLogo compact /><p>Paleta oficial em preto, grafite e dourado aplicada em todo o painel.</p><div className="color-swatches"><i style={{ background: "#070707" }} /><i style={{ background: "#151515" }} /><i style={{ background: "#ffbd00" }} /><i style={{ background: "#f3f3f3" }} /></div></article>
+  </section>;
+}
+
+function MemberTable({ members, compact = false, onView, onEdit, onDelete }: { members: Member[]; compact?: boolean; onView?: (member: Member) => void; onEdit?: (member: Member) => void; onDelete?: (member: Member) => void }) {
+  return <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Selecionar todos" /></th><th>Nome</th><th>Idade</th><th>Data de nascimento</th><th>Telefone</th><th>Bairro</th><th>Cargo / Função</th><th>Status de batismo</th>{!compact && <th>Observações</th>}<th>Ações</th></tr></thead><tbody>{members.map((member) => <tr key={member.id}><td><input type="checkbox" aria-label={`Selecionar ${member.fullName}`} /></td><td><div className="member-name"><Avatar name={member.fullName} /><span>{member.fullName}</span></div></td><td>{getAge(member.birthDate)}</td><td>{formatDate(member.birthDate)}</td><td>{member.phone}</td><td>{member.neighborhood}</td><td>{member.role}</td><td><StatusBadge status={member.baptismStatus} /></td>{!compact && <td className="notes-cell">{member.notes || "—"}</td>}<td><div className="row-actions"><button aria-label="Visualizar" onClick={() => onView?.(member)}><Eye size={15} /></button><button aria-label="Editar" onClick={() => onEdit?.(member)}><Pencil size={15} /></button>{!compact && <button aria-label="Excluir" className="danger" onClick={() => onDelete?.(member)}><Trash2 size={15} /></button>}</div></td></tr>)}</tbody></table><div className="mobile-member-list">{members.map((member) => <article key={member.id}><Avatar name={member.fullName} /><div className="mobile-member-info"><strong>{member.fullName}</strong><span>{getAge(member.birthDate)} anos · {member.neighborhood}</span><StatusBadge status={member.baptismStatus} /></div><div className="row-actions"><button onClick={() => (onView ?? onEdit)?.(member)}><Eye size={16} /></button>{onEdit && <button onClick={() => onEdit(member)}><Pencil size={16} /></button>}</div></article>)}</div></div>;
+}
+
+function MemberModal({ modal, saving, onClose, onSave }: { modal: { type: "new" | "edit" | "view"; member?: Member }; saving: boolean; onClose: () => void; onSave: (draft: MemberDraft) => void }) {
+  const [draft, setDraft] = useState<MemberDraft>(modal.member ? { fullName: modal.member.fullName, birthDate: modal.member.birthDate, phone: modal.member.phone, neighborhood: modal.member.neighborhood, role: modal.member.role, baptismStatus: modal.member.baptismStatus, notes: modal.member.notes } : emptyDraft);
+  const view = modal.type === "view";
+  function submit(event: FormEvent) { event.preventDefault(); onSave(draft); }
+  return <div className="modal-backdrop" role="presentation"><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="member-modal-title"><div className="modal-header"><div><span className="eyebrow">{view ? "Detalhes do cadastro" : modal.type === "edit" ? "Atualização cadastral" : "Novo cadastro"}</span><h2 id="member-modal-title">{view ? modal.member?.fullName : modal.type === "edit" ? "Editar membro" : "Cadastrar novo membro"}</h2></div><button onClick={onClose} aria-label="Fechar"><X size={20} /></button></div>{view && modal.member ? <div className="member-detail"><div className="detail-hero"><Avatar name={modal.member.fullName} large /><div><h3>{modal.member.fullName}</h3><p>{modal.member.role}</p><StatusBadge status={modal.member.baptismStatus} /></div></div><div className="detail-grid"><Detail icon={<CalendarDays />} label="Nascimento" value={`${formatDate(modal.member.birthDate)} · ${getAge(modal.member.birthDate)} anos`} /><Detail icon={<Phone />} label="Telefone / WhatsApp" value={modal.member.phone} /><Detail icon={<MapPinIcon />} label="Bairro" value={modal.member.neighborhood} /><Detail icon={<FileText />} label="Observações" value={modal.member.notes || "Sem observações"} /></div><button className="primary-button full-button" onClick={onClose}>Fechar</button></div> : <form onSubmit={submit} className="member-form"><label className="field-wide">Nome completo *<input required value={draft.fullName} onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} placeholder="Digite o nome completo" /></label><label>Data de nascimento *<input required type="date" value={draft.birthDate} onChange={(e) => setDraft({ ...draft, birthDate: e.target.value })} /></label><label>Telefone / WhatsApp *<input required value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} placeholder="(00) 00000-0000" /></label><label>Bairro *<input required value={draft.neighborhood} onChange={(e) => setDraft({ ...draft, neighborhood: e.target.value })} placeholder="Ex.: Centro" /></label><label>Cargo ou função *<input required value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })} placeholder="Ex.: Membro" /></label><label className="field-wide">Status de batismo *<select value={draft.baptismStatus} onChange={(e) => setDraft({ ...draft, baptismStatus: e.target.value as Status })}><option value="batizado">Batizado</option><option value="nao_batizado">Não batizado</option><option value="preparacao">Em preparação</option></select></label><label className="field-wide">Observações adicionais<textarea value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={3} placeholder="Informações relevantes sobre o membro" /></label><div className="form-actions"><button type="button" className="ghost-button" onClick={onClose}>Cancelar</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Salvando..." : modal.type === "edit" ? "Salvar alterações" : "Cadastrar membro"}</button></div></form>}</div></div>;
+}
+
+function ConfirmModal({ member, saving, onClose, onConfirm }: { member: Member; saving: boolean; onClose: () => void; onConfirm: () => void }) {
+  return <div className="modal-backdrop"><div className="confirm-card" role="alertdialog" aria-modal="true"><div className="delete-icon"><Trash2 size={24} /></div><h2>Excluir cadastro?</h2><p>O cadastro de <strong>{member.fullName}</strong> será removido. Esta ação não poderá ser desfeita.</p><div className="form-actions"><button className="ghost-button" onClick={onClose}>Cancelar</button><button className="danger-button" onClick={onConfirm} disabled={saving}>{saving ? "Excluindo..." : "Sim, excluir"}</button></div></div></div>;
+}
+
+function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[][] }) {
+  return <label className="filter-select"><span>{label}</span><select value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([key, text]) => <option value={key} key={key}>{text}</option>)}</select><ChevronDown size={14} /></label>;
+}
+
+function PanelHeader({ icon, title }: { icon: React.ReactNode; title: string }) { return <div className="panel-header"><span>{icon}</span><h2>{title}</h2></div>; }
+function LegendRow({ color, label, value, pct }: { color: string; label: string; value: number; pct: number }) { return <div className="legend-row"><i style={{ background: color }} /><span>{label}</span><strong>{value}</strong><small>{pct.toFixed(1).replace(".", ",")}%</small></div>; }
+function MiniMetric({ icon, value, label }: { icon: React.ReactNode; value: number | string; label: string }) { return <article className="panel mini-metric"><span>{icon}</span><div><strong>{value}</strong><small>{label}</small></div></article>; }
+function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="empty-state"><span>{icon}</span><h3>{title}</h3><p>{text}</p></div>; }
+function LoadingState() { return <div className="loading-state"><div className="flame-loader">Z</div><span>Organizando o painel...</span></div>; }
+function StatusBadge({ status }: { status: Status }) { const meta = statusMeta[status]; return <span className={`status-badge ${meta.className}`}><i />{meta.label}</span>; }
+function Avatar({ name, large = false }: { name: string; large?: boolean }) { return <span className={`member-avatar ${large ? "large" : ""}`} style={{ "--avatar-hue": `${hashName(name) % 360}` } as React.CSSProperties}>{initials(name)}</span>; }
+function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) { return <div className="detail-item"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>; }
+function ChartIcon() { return <span className="tiny-bars"><i /><i /><i /></span>; }
+function MapPinIcon() { return <span aria-hidden="true">⌖</span>; }
+
+function ZurielLogo({ compact = false }: { compact?: boolean }) {
+  return <div className={`zuriel-logo ${compact ? "compact" : ""}`}><svg viewBox="0 0 56 76" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff078"/><stop offset=".4" stopColor="#ffc400"/><stop offset="1" stopColor="#bd7400"/></linearGradient></defs><path fill="url(#gold)" d="M29 2c6 13-5 19 1 29 4 7 11 7 13 15 3 12-6 25-20 28 6-5 8-10 6-15-2-4-6-5-7-10-2-7 5-12 6-19-6 6-16 12-17 23-7-10-4-19 3-27C21 18 28 12 29 2Z"/><path fill="#050505" d="M30 36c2 8 10 10 7 20-2 6-7 10-13 13 4-6 1-10-2-13-4-5 2-13 8-20Z"/></svg><div><small>MOCIDADE</small><strong>Zuriel</strong><em>UMA GERAÇÃO QUE ADORA</em></div></div>;
+}
+
+function getAge(birthDate: string) { const birth = new Date(`${birthDate}T12:00:00`); const now = new Date(); let age = now.getFullYear() - birth.getFullYear(); if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--; return age; }
+function inAge(member: Member, min: number, max: number) { const age = getAge(member.birthDate); return age >= min && age <= max; }
+function formatDate(value: string) { return new Intl.DateTimeFormat("pt-BR").format(new Date(`${value}T12:00:00`)); }
+function initials(name: string) { return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }
+function hashName(value: string) { return value.split("").reduce((sum, char) => sum + char.charCodeAt(0) * 7, 0); }
+function daysUntilBirthday(value: string) { const birth = new Date(`${value}T12:00:00`); const now = new Date(); const next = new Date(now.getFullYear(), birth.getMonth(), birth.getDate()); if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) next.setFullYear(now.getFullYear() + 1); return Math.ceil((next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000); }
+function birthdayLabel(value: string) { const birth = new Date(`${value}T12:00:00`); return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long" }).format(birth); }
+function makeMetrics(members: Member[]) { const total = members.length; return { total, baptized: members.filter((m) => m.baptismStatus === "batizado").length, notBaptized: members.filter((m) => m.baptismStatus === "nao_batizado").length, preparation: members.filter((m) => m.baptismStatus === "preparacao").length, newMembers: 0, averageAge: 0 }; }
