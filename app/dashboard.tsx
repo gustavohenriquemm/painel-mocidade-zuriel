@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  ArrowUpRight,
   Bell,
   Cake,
   CalendarDays,
@@ -230,16 +229,6 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
             </button>
           ))}
         </nav>
-        <div className="sidebar-feature">
-          <div className="sidebar-feature-image" aria-hidden="true" />
-          <div className="sidebar-feature-content">
-            <span><Sparkles size={11} /> Vida em comunhão</span>
-            <h3>Conectados pela fé.<br />Movidos pelo propósito.</h3>
-            <button onClick={() => navigate("aniversariantes")}>
-              Ver próximos aniversários <ArrowUpRight size={13} />
-            </button>
-          </div>
-        </div>
         <a className="signout-link" href={signOutPath} target="_top"><LogOut size={16} /> Sair do painel</a>
       </aside>
 
