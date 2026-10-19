@@ -27,3 +27,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return leaderErrorResponse(error);
   }
 }
+
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { profile } = await requireAdministrator();
+    const { id } = await context.params;
+    if (id === profile.id) return NextResponse.json({ error: "O administrador não pode excluir o próprio acesso." }, { status: 400 });
+    await getDb().delete(leaderAccounts).where(eq(leaderAccounts.id, id));
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return leaderErrorResponse(error);
+  }
+}
