@@ -429,7 +429,7 @@ function DashboardPage({ members, metrics, setPage, setModal }: { members: Membe
           <div><span className="title-icon"><Users size={18} /></span><div><h2>Lista de membros</h2><p>Cadastros recentes da mocidade</p></div></div>
           <div className="heading-actions"><button className="ghost-button" onClick={() => setPage("membros")}>Ver todos</button><button className="primary-button" onClick={() => setModal({ type: "new" })}><Plus size={16} /> Novo membro</button></div>
         </div>
-        <MemberTable members={members.slice(0, 7)} compact onView={(member) => setModal({ type: "view", member })} onEdit={(member) => setModal({ type: "edit", member })} />
+        <MemberTable members={members} compact onView={(member) => setModal({ type: "view", member })} onEdit={(member) => setModal({ type: "edit", member })} />
       </article>
     </>
   );
