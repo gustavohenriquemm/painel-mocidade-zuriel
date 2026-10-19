@@ -35,6 +35,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
+import { memberPhoto } from "./member-photos";
 
 type Status = "batizado" | "nao_batizado" | "preparacao" | "sem_registro";
 type Page = "dashboard" | "membros" | "batismo" | "cronograma" | "projetos" | "financeiro" | "aniversariantes" | "relatorios" | "lideranca" | "configuracoes";
@@ -756,7 +757,12 @@ function MiniMetric({ icon, value, label }: { icon: React.ReactNode; value: numb
 function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="empty-state"><span>{icon}</span><h3>{title}</h3><p>{text}</p></div>; }
 function LoadingState() { return <div className="loading-state"><div className="flame-loader">Z</div><span>Organizando o painel...</span></div>; }
 function StatusBadge({ status }: { status: Status }) { const meta = statusMeta[status]; return <span className={`status-badge ${meta.className}`}><i />{meta.label}</span>; }
-function Avatar({ name, large = false }: { name: string; large?: boolean }) { return <span className={`member-avatar ${large ? "large" : ""}`} style={{ "--avatar-hue": `${hashName(name) % 360}` } as React.CSSProperties}>{initials(name)}</span>; }
+function Avatar({ name, large = false }: { name: string; large?: boolean }) {
+  const photo = memberPhoto(name);
+  return <span className={`member-avatar ${photo ? "has-photo" : ""} ${large ? "large" : ""}`} style={{ "--avatar-hue": `${hashName(name) % 360}` } as React.CSSProperties}>
+    {photo ? <img src={photo} alt="" loading="lazy" /> : initials(name)}
+  </span>;
+}
 function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) { return <div className="detail-item"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>; }
 function ChartIcon() { return <span className="tiny-bars"><i /><i /><i /></span>; }
 function MapPinIcon() { return <span aria-hidden="true">⌖</span>; }
