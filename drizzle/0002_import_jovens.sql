@@ -1,0 +1,33 @@
+DELETE FROM `members`;
+--> statement-breakpoint
+INSERT INTO `members` (`id`, `owner_id`, `full_name`, `birth_date`, `phone`, `neighborhood`, `role`, `baptism_status`, `notes`, `created_at`) VALUES
+('pdf-adriana', 'importacao-jovens-2026-10-16', 'Adriana', '1900-11-06', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 1),
+('pdf-adrieli', 'importacao-jovens-2026-10-16', 'Adrieli', '1900-02-14', 'Não informado', 'Não informado', 'Membro', 'sem_registro', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 2),
+('pdf-beatriz-dantas', 'importacao-jovens-2026-10-16', 'Beatriz Dantas', '1900-12-09', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 3),
+('pdf-beatriz-elienay', 'importacao-jovens-2026-10-16', 'Beatriz Elienay', '1900-02-10', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 4),
+('pdf-carlos-cadu', 'importacao-jovens-2026-10-16', 'Carlos (Cadu)', '1900-08-24', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 5),
+('pdf-dalva', 'importacao-jovens-2026-10-16', 'Dalva', '1900-06-26', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 6),
+('pdf-edna', 'importacao-jovens-2026-10-16', 'Edna', '1900-12-12', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 7),
+('pdf-eric', 'importacao-jovens-2026-10-16', 'Eric', '1900-08-27', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 8),
+('pdf-estela', 'importacao-jovens-2026-10-16', 'Estela', '1900-04-11', 'Não informado', 'Não informado', 'Membro', 'nao_batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 9),
+('pdf-franciel', 'importacao-jovens-2026-10-16', 'Franciel', '1900-01-23', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 10),
+('pdf-franciele', 'importacao-jovens-2026-10-16', 'Franciele', '1900-05-14', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 11),
+('pdf-gisele', 'importacao-jovens-2026-10-16', 'Gisele', '1900-03-21', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 12),
+('pdf-ingrid', 'importacao-jovens-2026-10-16', 'Ingrid', '1900-07-15', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 13),
+('pdf-isabela', 'importacao-jovens-2026-10-16', 'Isabela', '1900-09-10', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 14),
+('pdf-jefferson-costa', 'importacao-jovens-2026-10-16', 'Jefferson Costa', '1900-11-10', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 15),
+('pdf-jefferson-arcanjo', 'importacao-jovens-2026-10-16', 'Jefferson Arcanjo', '1900-03-15', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 16),
+('pdf-kayque', 'importacao-jovens-2026-10-16', 'Kayque', '1900-03-20', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 17),
+('pdf-lucas-queiroz', 'importacao-jovens-2026-10-16', 'Lucas Queiroz', '1900-03-17', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 18),
+('pdf-matheus', 'importacao-jovens-2026-10-16', 'Matheus', '1900-09-06', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 19),
+('pdf-mayara', 'importacao-jovens-2026-10-16', 'Mayara', '1900-06-07', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 20),
+('pdf-michele', 'importacao-jovens-2026-10-16', 'Michele', '1900-07-29', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 21),
+('pdf-patricia', 'importacao-jovens-2026-10-16', 'Patrícia', '1900-02-05', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 22),
+('pdf-rafael', 'importacao-jovens-2026-10-16', 'Rafael', '1900-06-24', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 23),
+('pdf-rebeca', 'importacao-jovens-2026-10-16', 'Rebeca', '1900-09-01', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 24),
+('pdf-renata-matheus', 'importacao-jovens-2026-10-16', 'Renata Matheus', '1900-03-18', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 25),
+('pdf-renata-nogueira', 'importacao-jovens-2026-10-16', 'Renata Nogueira', '1900-07-12', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 26),
+('pdf-thais', 'importacao-jovens-2026-10-16', 'Thais', '1900-07-25', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 27),
+('pdf-thais-monique', 'importacao-jovens-2026-10-16', 'Thais Monique', '1900-11-09', 'Não informado', 'Não informado', 'Membro', 'sem_registro', 'Batismo, não tenho registro. Ano de nascimento, telefone, bairro e função não informados no documento.', 28),
+('pdf-yasmin-didi', 'importacao-jovens-2026-10-16', 'Yasmin (Didi)', '1900-05-17', 'Não informado', 'Não informado', 'Membro', 'batizado', 'Ano de nascimento, telefone, bairro e função não informados no documento.', 29);
+

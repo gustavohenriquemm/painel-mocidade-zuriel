@@ -1,0 +1,5 @@
+.status-gray{color:#b5b8bd;border-color:rgba(181,184,189,.28);background:rgba(181,184,189,.08)}
+.compact-metrics{grid-template-columns:repeat(5,1fr)}
+.journey-grid{grid-template-columns:repeat(4,1fr)}
+@media (max-width:1100px){.compact-metrics{grid-template-columns:repeat(3,1fr)}.journey-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:640px){.compact-metrics,.journey-grid{grid-template-columns:1fr 1fr}}

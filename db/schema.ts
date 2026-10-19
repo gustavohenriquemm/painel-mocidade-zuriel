@@ -9,8 +9,24 @@ export const members = sqliteTable("members", {
   neighborhood: text("neighborhood").notNull(),
   role: text("role").notNull(),
   baptismStatus: text("baptism_status", {
-    enum: ["batizado", "nao_batizado", "preparacao"],
+    enum: ["batizado", "nao_batizado", "preparacao", "sem_registro"],
   }).notNull(),
   notes: text("notes").notNull().default(""),
   createdAt: integer("created_at").notNull(),
+});
+
+export const leaderProfiles = sqliteTable("leader_profiles", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().unique(),
+  email: text("email").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  phone: text("phone").notNull().default(""),
+  ministry: text("ministry").notNull().default("Liderança"),
+  bio: text("bio").notNull().default(""),
+  accessRole: text("access_role", {
+    enum: ["administrador", "lider"],
+  }).notNull().default("lider"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
 });
