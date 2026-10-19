@@ -52,11 +52,11 @@ type MemberDraft = Omit<Member, "id" | "ownerId" | "createdAt">;
 type Leader = {
   id: string;
   displayName: string;
-  email: string;
+  username: string;
   phone: string;
   ministry: string;
   bio: string;
-  accessRole: "administrador" | "lider";
+  accessRole: "administrador" | "lider" | "regente";
   active: boolean;
   createdAt: number;
 };
@@ -101,7 +101,7 @@ const statusMeta: Record<Status, { label: string; className: string }> = {
   sem_registro: { label: "Sem registro", className: "status-gray" },
 };
 
-export default function Dashboard({ user, signOutPath }: { user: { name: string; email: string }; signOutPath: string }) {
+export default function Dashboard({ user, signOutPath }: { user: { name: string; username: string; role: Leader["accessRole"] }; signOutPath: string }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [profile, setProfile] = useState<Leader | null>(null);
   const [leaders, setLeaders] = useState<Leader[]>([]);
@@ -237,6 +237,38 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     }
   }
 
+  async function createLeader(draft: { displayName: string; username: string; password: string; accessRole: "lider" | "regente" }) {
+    setSaving(true);
+    try {
+      const response = await fetch("/api/leaders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível criar o acesso.");
+      setLeaders((current) => [...current, data]);
+      showToast(`Acesso de ${data.displayName} criado com sucesso.`);
+      return true;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível criar o acesso.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleLeader(leader: Leader) {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/leaders/${leader.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: !leader.active }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível alterar o acesso.");
+      setLeaders((current) => current.map((item) => item.id === leader.id ? { ...item, active: !item.active } : item));
+      showToast(leader.active ? "Acesso desativado." : "Acesso reativado.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível alterar o acesso.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function exportCsv(list = members) {
     const headers = ["Nome", "Data de nascimento", "Idade", "Telefone", "Bairro", "Cargo/Função", "Status de batismo", "Observações"];
     const rows = list.map((member) => [
@@ -338,7 +370,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
               {activePage === "batismo" && <BaptismPage members={members} metrics={metrics} setModal={setModal} />}
               {activePage === "aniversariantes" && <BirthdaysPage members={members} />}
               {activePage === "relatorios" && <ReportsPage members={members} metrics={metrics} exportCsv={exportCsv} />}
-              {activePage === "lideranca" && <LeadershipPage leaders={leaders} currentProfile={profile} />}
+              {activePage === "lideranca" && <LeadershipPage leaders={leaders} currentProfile={profile} saving={saving} onCreate={createLeader} onToggle={toggleLeader} />}
               {activePage === "configuracoes" && <SettingsPage user={user} profile={profile} saving={saving} onSave={saveProfile} showToast={showToast} />}
             </>
           )}
@@ -529,8 +561,13 @@ function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metri
   );
 }
 
-function LeadershipPage({ leaders, currentProfile }: { leaders: Leader[]; currentProfile: Leader | null }) {
+function LeadershipPage({ leaders, currentProfile, saving, onCreate, onToggle }: { leaders: Leader[]; currentProfile: Leader | null; saving: boolean; onCreate: (draft: { displayName: string; username: string; password: string; accessRole: "lider" | "regente" }) => Promise<boolean>; onToggle: (leader: Leader) => void }) {
   const emptySlots = Math.max(0, 10 - leaders.length);
+  const [draft, setDraft] = useState({ displayName: "", username: "", password: "", accessRole: "lider" as "lider" | "regente" });
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (await onCreate(draft)) setDraft({ displayName: "", username: "", password: "", accessRole: "lider" });
+  }
   return <>
     <article className="panel leadership-hero">
       <div><span className="eyebrow">Equipe autorizada</span><h2>Uma liderança, uma única base</h2><p>Todos os líderes autorizados podem cadastrar pessoas, editar dados, atualizar a situação de batismo e consultar os mesmos relatórios.</p></div>
@@ -538,20 +575,21 @@ function LeadershipPage({ leaders, currentProfile }: { leaders: Leader[]; curren
     </article>
     <section className="leader-grid">
       {leaders.map((leader) => <article className={`panel leader-card ${leader.id === currentProfile?.id ? "current-leader" : ""}`} key={leader.id}>
-        <div className="leader-card-top"><Avatar name={leader.displayName} large /><span className="leader-role">{leader.accessRole === "administrador" ? "Administrador" : "Líder"}</span></div>
-        <h3>{leader.displayName}</h3><p>{leader.ministry}</p><small>{leader.email}</small>
+        <div className="leader-card-top"><Avatar name={leader.displayName} large /><span className="leader-role">{roleLabel(leader.accessRole)}</span></div>
+        <h3>{leader.displayName}</h3><p>{leader.ministry}</p><small>@{leader.username}</small>
         <div className="leader-status"><i />{leader.active ? "Acesso ativo" : "Acesso desativado"}</div>
+        {currentProfile?.accessRole === "administrador" && leader.accessRole !== "administrador" && <button className="leader-toggle" onClick={() => onToggle(leader)} disabled={saving}>{leader.active ? "Desativar" : "Reativar"}</button>}
         {leader.id === currentProfile?.id && <b className="you-badge">Você</b>}
       </article>)}
       {Array.from({ length: emptySlots }).map((_, index) => <article className="panel leader-card empty-leader" key={`empty-${index}`}>
-        <span className="empty-leader-icon"><Plus size={20} /></span><h3>Vaga disponível</h3><p>Compartilhe o painel com o e-mail do próximo líder.</p><small>O perfil será criado no primeiro acesso.</small>
+        <span className="empty-leader-icon"><Plus size={20} /></span><h3>Vaga disponível</h3><p>O administrador pode criar um novo usuário.</p><small>Cada pessoa terá seu próprio login.</small>
       </article>)}
     </section>
-    <article className="panel invite-guide"><ShieldCheck size={22} /><div><strong>Como liberar um novo acesso</strong><p>Compartilhe este site com o e-mail do líder. Depois do login seguro, a pessoa ocupará automaticamente uma das 10 vagas e poderá editar o próprio perfil.</p></div></article>
+    {currentProfile?.accessRole === "administrador" ? <article className="panel leader-create"><PanelHeader icon={<ShieldCheck size={18} />} title="Criar login de líder ou regente" /><form onSubmit={submit}><label>Nome completo<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} required /></label><label>Usuário<input value={draft.username} onChange={(event) => setDraft({ ...draft, username: event.target.value })} placeholder="nome.sobrenome" required /></label><label>Senha inicial<input type="password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} minLength={8} required /></label><label>Permissão<select value={draft.accessRole} onChange={(event) => setDraft({ ...draft, accessRole: event.target.value as "lider" | "regente" })}><option value="lider">Líder</option><option value="regente">Regente</option></select></label><button className="primary-button" disabled={saving || leaders.length >= 10}>{saving ? "Criando..." : "Criar acesso"}</button></form></article> : <article className="panel invite-guide"><ShieldCheck size={22} /><div><strong>Acesso individual protegido</strong><p>Seu usuário permite cadastrar e editar membros. Somente o administrador pode criar ou desativar acessos.</p></div></article>}
   </>;
 }
 
-function SettingsPage({ user, profile, saving, onSave, showToast }: { user: { name: string; email: string }; profile: Leader | null; saving: boolean; onSave: (draft: ProfileDraft) => void; showToast: (message: string) => void }) {
+function SettingsPage({ user, profile, saving, onSave, showToast }: { user: { name: string; username: string; role: Leader["accessRole"] }; profile: Leader | null; saving: boolean; onSave: (draft: ProfileDraft) => void; showToast: (message: string) => void }) {
   const [draft, setDraft] = useState<ProfileDraft>({
     displayName: profile?.displayName ?? user.name,
     phone: profile?.phone ?? "",
@@ -566,8 +604,8 @@ function SettingsPage({ user, profile, saving, onSave, showToast }: { user: { na
   }, [profile]);
 
   return <section className="settings-grid">
-    <article className="panel settings-card profile-editor"><PanelHeader icon={<UserRound size={18} />} title="Meu perfil de líder" /><div className="profile-settings"><Avatar name={draft.displayName || user.name} large /><div><strong>{draft.displayName || user.name}</strong><span>{profile?.accessRole === "administrador" ? "Administrador" : "Líder"} · {user.email}</span></div></div><label>Nome de exibição<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label><label>Telefone / WhatsApp<input value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} placeholder="(00) 00000-0000" /></label><label>Cargo ou ministério<input value={draft.ministry} onChange={(event) => setDraft({ ...draft, ministry: event.target.value })} placeholder="Ex.: Líder de jovens" /></label><label>Apresentação<textarea value={draft.bio} onChange={(event) => setDraft({ ...draft, bio: event.target.value })} rows={3} placeholder="Conte um pouco sobre sua atuação" /></label><label>E-mail de acesso<input value={user.email} readOnly /></label><button className="primary-button" onClick={() => onSave(draft)} disabled={saving}>{saving ? "Salvando..." : "Salvar meu perfil"}</button></article>
-    <article className="panel settings-card"><PanelHeader icon={<ShieldCheck size={18} />} title="Segurança e dados" /><div className="security-item"><span><Database size={18} /></span><div><strong>Base compartilhada</strong><p>Os 10 líderes autorizados trabalham nos mesmos cadastros, relatórios e status de batismo.</p></div><CheckCircle2 size={19} /></div><div className="security-item"><span><ShieldCheck size={18} /></span><div><strong>Login protegido</strong><p>Somente e-mails liberados no compartilhamento do painel conseguem entrar.</p></div><CheckCircle2 size={19} /></div><button className="ghost-button" onClick={() => showToast("Verificação concluída: acesso protegido e banco conectado.")}>Verificar integridade</button></article>
+    <article className="panel settings-card profile-editor"><PanelHeader icon={<UserRound size={18} />} title="Meu perfil de líder" /><div className="profile-settings"><Avatar name={draft.displayName || user.name} large /><div><strong>{draft.displayName || user.name}</strong><span>{roleLabel(profile?.accessRole ?? user.role)} · @{user.username}</span></div></div><label>Nome de exibição<input value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /></label><label>Telefone / WhatsApp<input value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} placeholder="(00) 00000-0000" /></label><label>Cargo ou ministério<input value={draft.ministry} onChange={(event) => setDraft({ ...draft, ministry: event.target.value })} placeholder="Ex.: Líder de jovens" /></label><label>Apresentação<textarea value={draft.bio} onChange={(event) => setDraft({ ...draft, bio: event.target.value })} rows={3} placeholder="Conte um pouco sobre sua atuação" /></label><label>Usuário de acesso<input value={user.username} readOnly /></label><button className="primary-button" onClick={() => onSave(draft)} disabled={saving}>{saving ? "Salvando..." : "Salvar meu perfil"}</button></article>
+    <article className="panel settings-card"><PanelHeader icon={<ShieldCheck size={18} />} title="Segurança e dados" /><div className="security-item"><span><Database size={18} /></span><div><strong>Base compartilhada</strong><p>Os 10 líderes e regentes autorizados trabalham nos mesmos cadastros, relatórios e status de batismo.</p></div><CheckCircle2 size={19} /></div><div className="security-item"><span><ShieldCheck size={18} /></span><div><strong>Login próprio</strong><p>Cada pessoa entra com um usuário e uma senha individual, sem conta do ChatGPT.</p></div><CheckCircle2 size={19} /></div><button className="ghost-button" onClick={() => showToast("Verificação concluída: acesso protegido e banco conectado.")}>Verificar integridade</button></article>
     <article className="panel settings-card brand-settings"><PanelHeader icon={<Sparkles size={18} />} title="Identidade visual" /><ZurielLogo compact /><p>Paleta oficial em preto, grafite e dourado aplicada em todo o painel.</p><div className="color-swatches"><i style={{ background: "#070707" }} /><i style={{ background: "#151515" }} /><i style={{ background: "#ffbd00" }} /><i style={{ background: "#f3f3f3" }} /></div></article>
   </section>;
 }
@@ -630,8 +668,9 @@ function Avatar({ name, large = false }: { name: string; large?: boolean }) { re
 function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) { return <div className="detail-item"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>; }
 function ChartIcon() { return <span className="tiny-bars"><i /><i /><i /></span>; }
 function MapPinIcon() { return <span aria-hidden="true">⌖</span>; }
+function roleLabel(role: Leader["accessRole"]) { return role === "administrador" ? "Administrador" : role === "regente" ? "Regente" : "Líder"; }
 
-function ZurielLogo({ compact = false }: { compact?: boolean }) {
+export function ZurielLogo({ compact = false }: { compact?: boolean }) {
   return <div className={`zuriel-logo ${compact ? "compact" : ""}`}><svg viewBox="0 0 56 76" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff078"/><stop offset=".4" stopColor="#ffc400"/><stop offset="1" stopColor="#bd7400"/></linearGradient></defs><path fill="url(#gold)" d="M29 2c6 13-5 19 1 29 4 7 11 7 13 15 3 12-6 25-20 28 6-5 8-10 6-15-2-4-6-5-7-10-2-7 5-12 6-19-6 6-16 12-17 23-7-10-4-19 3-27C21 18 28 12 29 2Z"/><path fill="#050505" d="M30 36c2 8 10 10 7 20-2 6-7 10-13 13 4-6 1-10-2-13-4-5 2-13 8-20Z"/></svg><div><small>MOCIDADE</small><strong>Zuriel</strong><em>UMA GERAÇÃO QUE ADORA</em></div></div>;
 }
 

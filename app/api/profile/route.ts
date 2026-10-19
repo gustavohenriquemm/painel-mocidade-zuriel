@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { leaderProfiles } from "@/db/schema";
+import { leaderAccounts } from "@/db/schema";
 import { leaderErrorResponse, requireLeaderAccess } from "@/app/leader-access";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function PATCH(request: Request) {
     }
 
     const updates = { displayName, phone, ministry, bio, updatedAt: Date.now() };
-    await getDb().update(leaderProfiles).set(updates).where(eq(leaderProfiles.id, profile.id));
+    await getDb().update(leaderAccounts).set(updates).where(eq(leaderAccounts.id, profile.id));
     return NextResponse.json({ ...profile, ...updates });
   } catch (error) {
     return leaderErrorResponse(error);

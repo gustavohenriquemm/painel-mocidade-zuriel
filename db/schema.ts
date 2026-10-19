@@ -30,3 +30,20 @@ export const leaderProfiles = sqliteTable("leader_profiles", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
+
+export const leaderAccounts = sqliteTable("leader_accounts", {
+  id: text("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  passwordSalt: text("password_salt").notNull(),
+  displayName: text("display_name").notNull(),
+  phone: text("phone").notNull().default(""),
+  ministry: text("ministry").notNull().default("Liderança"),
+  bio: text("bio").notNull().default(""),
+  accessRole: text("access_role", {
+    enum: ["administrador", "lider", "regente"],
+  }).notNull().default("lider"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
