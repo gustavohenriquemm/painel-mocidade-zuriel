@@ -43,6 +43,13 @@
       "when": 1792431000000,
       "tag": "0005_fix_admin_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1792434600000,
+      "tag": "0006_management_modules",
+      "breakpoints": true
     }
   ]
 }

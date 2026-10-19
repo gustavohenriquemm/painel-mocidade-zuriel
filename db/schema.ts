@@ -47,3 +47,39 @@ export const leaderAccounts = sqliteTable("leader_accounts", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
+
+export const scheduleEvents = sqliteTable("schedule_events", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  eventDate: text("event_date").notNull(),
+  eventTime: text("event_time").notNull(),
+  location: text("location").notNull(),
+  category: text("category", { enum: ["culto", "ensaio", "reuniao", "evento", "outro"] }).notNull().default("evento"),
+  description: text("description").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const projects = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  responsible: text("responsible").notNull(),
+  dueDate: text("due_date").notNull(),
+  progress: integer("progress").notNull().default(0),
+  status: text("status", { enum: ["planejado", "em_andamento", "concluido", "pausado"] }).notNull().default("planejado"),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const financeEntries = sqliteTable("finance_entries", {
+  id: text("id").primaryKey(),
+  type: text("type", { enum: ["receita", "despesa"] }).notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  entryDate: text("entry_date").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: integer("created_at").notNull(),
+});

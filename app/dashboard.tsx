@@ -3,7 +3,10 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Bell,
+  ArrowDownRight,
+  ArrowUpRight,
   Cake,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
@@ -25,14 +28,16 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Target,
   Trash2,
   UserRound,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 
 type Status = "batizado" | "nao_batizado" | "preparacao" | "sem_registro";
-type Page = "dashboard" | "membros" | "batismo" | "aniversariantes" | "relatorios" | "lideranca" | "configuracoes";
+type Page = "dashboard" | "membros" | "batismo" | "cronograma" | "projetos" | "financeiro" | "aniversariantes" | "relatorios" | "lideranca" | "configuracoes";
 
 type Member = {
   id: string;
@@ -63,6 +68,12 @@ type Leader = {
 
 type ProfileDraft = Pick<Leader, "displayName" | "phone" | "ministry" | "bio">;
 type Metrics = { total: number; baptized: number; notBaptized: number; preparation: number; unrecorded: number; newMembers: number; averageAge: number | null };
+type ScheduleEvent = { id: string; title: string; eventDate: string; eventTime: string; location: string; category: "culto" | "ensaio" | "reuniao" | "evento" | "outro"; description: string; createdBy: string; createdAt: number };
+type Project = { id: string; title: string; description: string; responsible: string; dueDate: string; progress: number; status: "planejado" | "em_andamento" | "concluido" | "pausado"; createdBy: string; createdAt: number; updatedAt: number };
+type FinanceEntry = { id: string; type: "receita" | "despesa"; description: string; category: string; amountCents: number; entryDate: string; createdBy: string; createdAt: number };
+type ScheduleDraft = Omit<ScheduleEvent, "id" | "createdBy" | "createdAt">;
+type ProjectDraft = Omit<Project, "id" | "createdBy" | "createdAt" | "updatedAt">;
+type FinanceDraft = Omit<FinanceEntry, "id" | "createdBy" | "createdAt">;
 
 const emptyDraft: MemberDraft = {
   fullName: "",
@@ -78,6 +89,9 @@ const navItems = [
   { id: "dashboard" as Page, label: "Dashboard", icon: LayoutDashboard },
   { id: "membros" as Page, label: "Membros", icon: Users },
   { id: "batismo" as Page, label: "Batismo", icon: Droplets },
+  { id: "cronograma" as Page, label: "Cronograma", icon: CalendarClock },
+  { id: "projetos" as Page, label: "Projetos e metas", icon: Target },
+  { id: "financeiro" as Page, label: "Financeiro", icon: WalletCards },
   { id: "aniversariantes" as Page, label: "Aniversariantes", icon: Cake },
   { id: "relatorios" as Page, label: "Relatórios", icon: FileText },
   { id: "lideranca" as Page, label: "Liderança", icon: Crown },
@@ -88,6 +102,9 @@ const pageTitles: Record<Page, { eyebrow: string; title: string; description: st
   dashboard: { eyebrow: "Painel administrativo", title: "Mocidade Zuriel", description: "Visão geral da nossa mocidade" },
   membros: { eyebrow: "Gerenciamento", title: "Membros", description: "Cadastre e organize todos os integrantes" },
   batismo: { eyebrow: "Acompanhamento", title: "Jornada de batismo", description: "Acompanhe cada etapa de perto" },
+  cronograma: { eyebrow: "Organização", title: "Cronograma", description: "Cultos, ensaios, reuniões e eventos" },
+  projetos: { eyebrow: "Planejamento", title: "Projetos e metas", description: "Acompanhe objetivos e resultados da mocidade" },
+  financeiro: { eyebrow: "Administração", title: "Financeiro", description: "Receitas, despesas e saldo da mocidade" },
   aniversariantes: { eyebrow: "Celebração", title: "Aniversariantes", description: "Próximos aniversários da mocidade" },
   relatorios: { eyebrow: "Inteligência", title: "Relatórios", description: "Dados para apoiar as decisões da liderança" },
   lideranca: { eyebrow: "Equipe de acesso", title: "Liderança", description: "Até 10 líderes trabalhando na mesma base" },
@@ -105,6 +122,9 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
   const [members, setMembers] = useState<Member[]>([]);
   const [profile, setProfile] = useState<Leader | null>(null);
   const [leaders, setLeaders] = useState<Leader[]>([]);
+  const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [finance, setFinance] = useState<FinanceEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [activePage, setActivePage] = useState<Page>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -119,17 +139,20 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
   const [toast, setToast] = useState("");
 
   useEffect(() => {
-    Promise.all([fetch("/api/members"), fetch("/api/profile"), fetch("/api/leaders")])
-      .then(async ([membersResponse, profileResponse, leadersResponse]) => {
-        if (!membersResponse.ok || !profileResponse.ok || !leadersResponse.ok) {
+    Promise.all([fetch("/api/members"), fetch("/api/profile"), fetch("/api/leaders"), fetch("/api/schedule"), fetch("/api/projects"), fetch("/api/finance")])
+      .then(async ([membersResponse, profileResponse, leadersResponse, scheduleResponse, projectsResponse, financeResponse]) => {
+        if (![membersResponse, profileResponse, leadersResponse, scheduleResponse, projectsResponse, financeResponse].every((response) => response.ok)) {
           throw new Error("Não foi possível carregar os dados");
         }
-        const [memberData, profileData, leaderData] = await Promise.all([
-          membersResponse.json(), profileResponse.json(), leadersResponse.json(),
+        const [memberData, profileData, leaderData, scheduleData, projectsData, financeData] = await Promise.all([
+          membersResponse.json(), profileResponse.json(), leadersResponse.json(), scheduleResponse.json(), projectsResponse.json(), financeResponse.json(),
         ]);
         setMembers(memberData);
         setProfile(profileData);
         setLeaders(leaderData.leaders);
+        setSchedule(scheduleData);
+        setProjects(projectsData);
+        setFinance(financeData);
       })
       .catch(() => showToast("Não foi possível carregar os dados."))
       .finally(() => setLoading(false));
@@ -269,6 +292,33 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     }
   }
 
+  async function saveModule<T extends { id: string }>(endpoint: string, draft: object, id: string | undefined, setter: (updater: (current: T[]) => T[]) => void) {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/${endpoint}${id ? `/${id}` : ""}`, { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível salvar.");
+      setter((current) => id ? current.map((item) => item.id === id ? { ...item, ...data } : item) : [data, ...current]);
+      showToast(id ? "Registro atualizado com sucesso." : "Novo registro adicionado com sucesso.");
+      return true;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível salvar.");
+      return false;
+    } finally { setSaving(false); }
+  }
+
+  async function deleteModule<T extends { id: string }>(endpoint: string, id: string, setter: (updater: (current: T[]) => T[]) => void) {
+    if (!window.confirm("Deseja realmente excluir este registro?")) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/${endpoint}/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Não foi possível excluir.");
+      setter((current) => current.filter((item) => item.id !== id));
+      showToast("Registro excluído.");
+    } catch (error) { showToast(error instanceof Error ? error.message : "Não foi possível excluir."); }
+    finally { setSaving(false); }
+  }
+
   function exportCsv(list = members) {
     const headers = ["Nome", "Data de nascimento", "Idade", "Telefone", "Bairro", "Cargo/Função", "Status de batismo", "Observações"];
     const rows = list.map((member) => [
@@ -368,6 +418,9 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
                 />
               )}
               {activePage === "batismo" && <BaptismPage members={members} metrics={metrics} setModal={setModal} />}
+              {activePage === "cronograma" && <SchedulePage events={schedule} saving={saving} onSave={(draft, id) => saveModule("schedule", draft, id, setSchedule)} onDelete={(id) => deleteModule("schedule", id, setSchedule)} />}
+              {activePage === "projetos" && <ProjectsPage projects={projects} saving={saving} onSave={(draft, id) => saveModule("projects", draft, id, setProjects)} onDelete={(id) => deleteModule("projects", id, setProjects)} />}
+              {activePage === "financeiro" && <FinancePage entries={finance} saving={saving} onSave={(draft, id) => saveModule("finance", draft, id, setFinance)} onDelete={(id) => deleteModule("finance", id, setFinance)} />}
               {activePage === "aniversariantes" && <BirthdaysPage members={members} />}
               {activePage === "relatorios" && <ReportsPage members={members} metrics={metrics} exportCsv={exportCsv} />}
               {activePage === "lideranca" && <LeadershipPage leaders={leaders} currentProfile={profile} saving={saving} onCreate={createLeader} onToggle={toggleLeader} />}
@@ -547,6 +600,45 @@ function BirthdaysPage({ members }: { members: Member[] }) {
   );
 }
 
+function SchedulePage({ events, saving, onSave, onDelete }: { events: ScheduleEvent[]; saving: boolean; onSave: (draft: ScheduleDraft, id?: string) => Promise<boolean>; onDelete: (id: string) => void }) {
+  const initial: ScheduleDraft = { title: "", eventDate: localDateValue(), eventTime: "19:00", location: "", category: "evento", description: "" };
+  const [draft, setDraft] = useState<ScheduleDraft>(initial);
+  const [editingId, setEditingId] = useState<string>();
+  const sorted = [...events].sort((a, b) => `${a.eventDate}${a.eventTime}`.localeCompare(`${b.eventDate}${b.eventTime}`));
+  async function submit(event: FormEvent) { event.preventDefault(); if (await onSave(draft, editingId)) { setDraft(initial); setEditingId(undefined); } }
+  function edit(item: ScheduleEvent) { setEditingId(item.id); setDraft({ title: item.title, eventDate: item.eventDate, eventTime: item.eventTime, location: item.location, category: item.category, description: item.description }); }
+  return <section className="module-page">
+    <article className="panel module-form"><div className="module-form-head"><PanelHeader icon={<CalendarClock size={18} />} title={editingId ? "Editar compromisso" : "Novo compromisso"} />{editingId && <button className="ghost-button" onClick={() => { setEditingId(undefined); setDraft(initial); }}>Cancelar edição</button>}</div><form onSubmit={submit}><label>Título<input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="Ex.: Culto da Mocidade" required /></label><label>Data<input type="date" value={draft.eventDate} onChange={(event) => setDraft({ ...draft, eventDate: event.target.value })} required /></label><label>Horário<input type="time" value={draft.eventTime} onChange={(event) => setDraft({ ...draft, eventTime: event.target.value })} required /></label><label>Categoria<select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as ScheduleDraft["category"] })}><option value="culto">Culto</option><option value="ensaio">Ensaio</option><option value="reuniao">Reunião</option><option value="evento">Evento</option><option value="outro">Outro</option></select></label><label className="module-wide">Local<input value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="Ex.: Templo sede" required /></label><label className="module-wide">Observações<textarea rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Informações importantes" /></label><button className="primary-button" disabled={saving}>{saving ? "Salvando..." : editingId ? "Salvar alterações" : "Adicionar ao cronograma"}</button></form></article>
+    <div className="module-heading"><div><span className="eyebrow">Próximos compromissos</span><h2>{events.length} itens no cronograma</h2></div></div>
+    {sorted.length ? <div className="schedule-list">{sorted.map((item) => <article className="panel schedule-card" key={item.id}><div className="schedule-date"><strong>{new Date(`${item.eventDate}T12:00:00`).getDate()}</strong><span>{new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(new Date(`${item.eventDate}T12:00:00`)).replace(".", "")}</span></div><div className="schedule-info"><span className={`module-badge category-${item.category}`}>{scheduleCategory(item.category)}</span><h3>{item.title}</h3><p>{item.eventTime} · {item.location}</p>{item.description && <small>{item.description}</small>}</div><div className="module-actions"><button onClick={() => edit(item)}><Pencil size={15} /></button><button className="danger" onClick={() => onDelete(item.id)}><Trash2 size={15} /></button></div></article>)}</div> : <EmptyState icon={<CalendarClock />} title="Cronograma vazio" text="Adicione o primeiro compromisso da mocidade." />}
+  </section>;
+}
+
+function ProjectsPage({ projects, saving, onSave, onDelete }: { projects: Project[]; saving: boolean; onSave: (draft: ProjectDraft, id?: string) => Promise<boolean>; onDelete: (id: string) => void }) {
+  const initial: ProjectDraft = { title: "", description: "", responsible: "", dueDate: localDateValue(), progress: 0, status: "planejado" };
+  const [draft, setDraft] = useState<ProjectDraft>(initial); const [editingId, setEditingId] = useState<string>();
+  async function submit(event: FormEvent) { event.preventDefault(); if (await onSave(draft, editingId)) { setDraft(initial); setEditingId(undefined); } }
+  function edit(item: Project) { setEditingId(item.id); setDraft({ title: item.title, description: item.description, responsible: item.responsible, dueDate: item.dueDate, progress: item.progress, status: item.status }); }
+  const active = projects.filter((item) => item.status === "em_andamento").length; const completed = projects.filter((item) => item.status === "concluido").length;
+  return <section className="module-page"><div className="compact-metrics"><MiniMetric icon={<Target />} value={projects.length} label="Projetos e metas" /><MiniMetric icon={<Clock3 />} value={active} label="Em andamento" /><MiniMetric icon={<CheckCircle2 />} value={completed} label="Concluídos" /><MiniMetric icon={<Sparkles />} value={`${projects.length ? Math.round(projects.reduce((sum, item) => sum + item.progress, 0) / projects.length) : 0}%`} label="Progresso médio" /></div>
+    <article className="panel module-form"><div className="module-form-head"><PanelHeader icon={<Target size={18} />} title={editingId ? "Editar projeto ou meta" : "Novo projeto ou meta"} />{editingId && <button className="ghost-button" onClick={() => { setEditingId(undefined); setDraft(initial); }}>Cancelar edição</button>}</div><form onSubmit={submit}><label>Título<input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="Ex.: Retiro da Mocidade" required /></label><label>Responsável<input value={draft.responsible} onChange={(event) => setDraft({ ...draft, responsible: event.target.value })} placeholder="Nome da pessoa ou equipe" required /></label><label>Prazo<input type="date" value={draft.dueDate} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} required /></label><label>Status<select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as ProjectDraft["status"] })}><option value="planejado">Planejado</option><option value="em_andamento">Em andamento</option><option value="concluido">Concluído</option><option value="pausado">Pausado</option></select></label><label>Progresso: {draft.progress}%<input type="range" min="0" max="100" value={draft.progress} onChange={(event) => setDraft({ ...draft, progress: Number(event.target.value) })} /></label><label className="module-wide">Descrição<textarea rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Objetivo e próximos passos" /></label><button className="primary-button" disabled={saving}>{saving ? "Salvando..." : editingId ? "Salvar alterações" : "Criar projeto"}</button></form></article>
+    <div className="project-grid">{projects.map((item) => <article className="panel project-card" key={item.id}><div className="project-top"><span className={`module-badge project-${item.status}`}>{projectStatus(item.status)}</span><div className="module-actions"><button onClick={() => edit(item)}><Pencil size={15} /></button><button className="danger" onClick={() => onDelete(item.id)}><Trash2 size={15} /></button></div></div><h3>{item.title}</h3><p>{item.description || "Sem descrição adicional."}</p><div className="project-meta"><span>Responsável <b>{item.responsible}</b></span><span>Prazo <b>{formatDate(item.dueDate)}</b></span></div><div className="goal-progress"><div><i style={{ width: `${item.progress}%` }} /></div><b>{item.progress}%</b></div></article>)}</div>
+    {!projects.length && <EmptyState icon={<Target />} title="Nenhum projeto cadastrado" text="Crie uma meta para acompanhar o trabalho da mocidade." />}
+  </section>;
+}
+
+function FinancePage({ entries, saving, onSave, onDelete }: { entries: FinanceEntry[]; saving: boolean; onSave: (draft: FinanceDraft, id?: string) => Promise<boolean>; onDelete: (id: string) => void }) {
+  const initial: FinanceDraft = { type: "receita", description: "", category: "", amountCents: 0, entryDate: localDateValue() };
+  const [draft, setDraft] = useState<FinanceDraft>(initial); const [amount, setAmount] = useState(""); const [editingId, setEditingId] = useState<string>();
+  const income = entries.filter((item) => item.type === "receita").reduce((sum, item) => sum + item.amountCents, 0); const expenses = entries.filter((item) => item.type === "despesa").reduce((sum, item) => sum + item.amountCents, 0); const balance = income - expenses;
+  async function submit(event: FormEvent) { event.preventDefault(); const amountCents = Math.round(Number(amount.replace(",", ".")) * 100); if (await onSave({ ...draft, amountCents }, editingId)) { setDraft(initial); setAmount(""); setEditingId(undefined); } }
+  function edit(item: FinanceEntry) { setEditingId(item.id); setDraft({ type: item.type, description: item.description, category: item.category, amountCents: item.amountCents, entryDate: item.entryDate }); setAmount((item.amountCents / 100).toFixed(2)); }
+  return <section className="module-page"><div className="finance-metrics"><article className="panel finance-metric balance"><WalletCards /><span>Saldo atual</span><strong>{currency(balance)}</strong></article><article className="panel finance-metric income"><ArrowUpRight /><span>Total de receitas</span><strong>{currency(income)}</strong></article><article className="panel finance-metric expense"><ArrowDownRight /><span>Total de despesas</span><strong>{currency(expenses)}</strong></article></div>
+    <article className="panel module-form"><div className="module-form-head"><PanelHeader icon={<WalletCards size={18} />} title={editingId ? "Editar lançamento" : "Novo lançamento"} />{editingId && <button className="ghost-button" onClick={() => { setEditingId(undefined); setDraft(initial); setAmount(""); }}>Cancelar edição</button>}</div><form onSubmit={submit}><label>Tipo<select value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value as FinanceDraft["type"] })}><option value="receita">Receita</option><option value="despesa">Despesa</option></select></label><label>Descrição<input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Ex.: Oferta do evento" required /></label><label>Categoria<input value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} placeholder="Ex.: Eventos, transporte" required /></label><label>Valor (R$)<input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0,00" required /></label><label>Data<input type="date" value={draft.entryDate} onChange={(event) => setDraft({ ...draft, entryDate: event.target.value })} required /></label><button className="primary-button" disabled={saving}>{saving ? "Salvando..." : editingId ? "Salvar alterações" : "Adicionar lançamento"}</button></form></article>
+    <article className="panel finance-table"><div className="section-heading"><div><span className="title-icon"><WalletCards size={18} /></span><div><h2>Movimentações</h2><p>{entries.length} lançamentos registrados</p></div></div></div>{entries.length ? <div className="table-wrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th>Ações</th></tr></thead><tbody>{entries.map((item) => <tr key={item.id}><td>{formatDate(item.entryDate)}</td><td>{item.description}</td><td>{item.category}</td><td><span className={`finance-type ${item.type}`}>{item.type === "receita" ? "Receita" : "Despesa"}</span></td><td className={`money ${item.type}`}>{item.type === "receita" ? "+" : "−"} {currency(item.amountCents)}</td><td><div className="row-actions"><button onClick={() => edit(item)}><Pencil size={15} /></button><button className="danger" onClick={() => onDelete(item.id)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<WalletCards />} title="Nenhum lançamento" text="Adicione a primeira receita ou despesa." />}</article>
+  </section>;
+}
+
 function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metrics: Metrics; exportCsv: (list?: Member[]) => void }) {
   const neighborhoods = [...new Set(members.map((m) => m.neighborhood))];
   const topNeighborhoods = neighborhoods.map((name) => ({ name, count: members.filter((m) => m.neighborhood === name).length })).sort((a, b) => b.count - a.count).slice(0, 5);
@@ -680,5 +772,9 @@ function inAge(member: Member, min: number, max: number) { const age = getAge(me
 function formatDate(value: string) { const date = new Date(`${value}T12:00:00`); if (date.getFullYear() <= 1900) return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")} · ano pendente`; return new Intl.DateTimeFormat("pt-BR").format(date); }
 function initials(name: string) { return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }
 function hashName(value: string) { return value.split("").reduce((sum, char) => sum + char.charCodeAt(0) * 7, 0); }
+function localDateValue() { const now = new Date(); const offset = now.getTimezoneOffset(); return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10); }
+function currency(cents: number) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100); }
+function scheduleCategory(category: ScheduleEvent["category"]) { return ({ culto: "Culto", ensaio: "Ensaio", reuniao: "Reunião", evento: "Evento", outro: "Outro" } as const)[category]; }
+function projectStatus(status: Project["status"]) { return ({ planejado: "Planejado", em_andamento: "Em andamento", concluido: "Concluído", pausado: "Pausado" } as const)[status]; }
 function daysUntilBirthday(value: string) { const birth = new Date(`${value}T12:00:00`); const now = new Date(); const next = new Date(now.getFullYear(), birth.getMonth(), birth.getDate()); if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) next.setFullYear(now.getFullYear() + 1); return Math.ceil((next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000); }
 function birthdayLabel(value: string) { const birth = new Date(`${value}T12:00:00`); return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long" }).format(birth); }
