@@ -580,9 +580,10 @@ function BaptismPage({ members, metrics, setModal }: { members: Member[]; metric
 }
 
 function BirthdaysPage({ members }: { members: Member[] }) {
-  const sorted = [...members].sort((a, b) => daysUntilBirthday(a.birthDate) - daysUntilBirthday(b.birthDate));
+  const membersWithBirthday = members.filter((member) => hasKnownBirthday(member.birthDate));
+  const sorted = [...membersWithBirthday].sort((a, b) => daysUntilBirthday(a.birthDate) - daysUntilBirthday(b.birthDate));
   const month = new Date().getMonth();
-  const thisMonth = members.filter((m) => new Date(`${m.birthDate}T12:00:00`).getMonth() === month);
+  const thisMonth = membersWithBirthday.filter((m) => new Date(`${m.birthDate}T12:00:00`).getMonth() === month);
   return (
     <>
       <article className="birthday-hero panel">
@@ -649,7 +650,7 @@ function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metri
         <article className="panel report-summary"><PanelHeader icon={<Sparkles size={18} />} title="Resumo da mocidade" /><div className="report-big-number"><strong>{metrics.total}</strong><span>membros cadastrados</span></div><div className="progress-row"><span>Batizados</span><div><i style={{ width: `${metrics.total ? metrics.baptized / metrics.total * 100 : 0}%` }} /></div><b>{metrics.baptized}</b></div><div className="progress-row"><span>Preparação</span><div><i style={{ width: `${metrics.total ? metrics.preparation / metrics.total * 100 : 0}%` }} /></div><b>{metrics.preparation}</b></div></article>
         <article className="panel neighborhood-report"><PanelHeader icon={<Database size={18} />} title="Membros por bairro" /><div className="ranking-list">{topNeighborhoods.map((item, index) => <div key={item.name}><b>{index + 1}</b><span>{item.name}</span><i><em style={{ width: `${item.count / Math.max(topNeighborhoods[0]?.count ?? 1, 1) * 100}%` }} /></i><strong>{item.count}</strong></div>)}</div></article>
       </section>
-      <article className="panel exports-panel"><div className="section-heading"><div><span className="title-icon"><Download size={18} /></span><div><h2>Central de exportações</h2><p>Baixe relatórios para compartilhar com a liderança</p></div></div></div><div className="export-cards"><button onClick={() => exportCsv()}><FileText size={22} /><span><strong>Lista completa de membros</strong><small>Todos os dados cadastrais em Excel</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => m.baptismStatus === "preparacao"))}><Droplets size={22} /><span><strong>Relatório de batismo</strong><small>Membros em preparação</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => new Date(`${m.birthDate}T12:00:00`).getMonth() === new Date().getMonth()))}><Cake size={22} /><span><strong>Aniversariantes do mês</strong><small>Lista para celebrações</small></span><Download size={18} /></button></div></article>
+      <article className="panel exports-panel"><div className="section-heading"><div><span className="title-icon"><Download size={18} /></span><div><h2>Central de exportações</h2><p>Baixe relatórios para compartilhar com a liderança</p></div></div></div><div className="export-cards"><button onClick={() => exportCsv()}><FileText size={22} /><span><strong>Lista completa de membros</strong><small>Todos os dados cadastrais em Excel</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => m.baptismStatus === "preparacao"))}><Droplets size={22} /><span><strong>Relatório de batismo</strong><small>Membros em preparação</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => hasKnownBirthday(m.birthDate) && new Date(`${m.birthDate}T12:00:00`).getMonth() === new Date().getMonth()))}><Cake size={22} /><span><strong>Aniversariantes do mês</strong><small>Lista para celebrações</small></span><Download size={18} /></button></div></article>
     </>
   );
 }
@@ -775,12 +776,13 @@ export function ZurielLogo({ compact = false }: { compact?: boolean }) {
 function getAge(birthDate: string): number | null { const birth = new Date(`${birthDate}T12:00:00`); if (!Number.isFinite(birth.getTime()) || birth.getFullYear() <= 1900) return null; const now = new Date(); let age = now.getFullYear() - birth.getFullYear(); if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--; return age; }
 function ageLabel(birthDate: string) { const age = getAge(birthDate); return age === null ? "Ano pendente" : `${age} anos`; }
 function inAge(member: Member, min: number, max: number) { const age = getAge(member.birthDate); return age !== null && age >= min && age <= max; }
-function formatDate(value: string) { const date = new Date(`${value}T12:00:00`); if (date.getFullYear() <= 1900) return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")} · ano pendente`; return new Intl.DateTimeFormat("pt-BR").format(date); }
+function formatDate(value: string) { if (!hasKnownBirthday(value)) return "Data pendente"; const date = new Date(`${value}T12:00:00`); if (date.getFullYear() <= 1900) return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")} · ano pendente`; return new Intl.DateTimeFormat("pt-BR").format(date); }
 function initials(name: string) { return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }
 function hashName(value: string) { return value.split("").reduce((sum, char) => sum + char.charCodeAt(0) * 7, 0); }
 function localDateValue() { const now = new Date(); const offset = now.getTimezoneOffset(); return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10); }
 function currency(cents: number) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100); }
 function scheduleCategory(category: ScheduleEvent["category"]) { return ({ culto: "Culto", ensaio: "Ensaio", reuniao: "Reunião", evento: "Evento", outro: "Outro" } as const)[category]; }
 function projectStatus(status: Project["status"]) { return ({ planejado: "Planejado", em_andamento: "Em andamento", concluido: "Concluído", pausado: "Pausado" } as const)[status]; }
-function daysUntilBirthday(value: string) { const birth = new Date(`${value}T12:00:00`); const now = new Date(); const next = new Date(now.getFullYear(), birth.getMonth(), birth.getDate()); if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) next.setFullYear(now.getFullYear() + 1); return Math.ceil((next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000); }
+function hasKnownBirthday(value: string) { return value !== "1900-01-01" && Number.isFinite(new Date(`${value}T12:00:00`).getTime()); }
+function daysUntilBirthday(value: string) { if (!hasKnownBirthday(value)) return Number.MAX_SAFE_INTEGER; const birth = new Date(`${value}T12:00:00`); const now = new Date(); const next = new Date(now.getFullYear(), birth.getMonth(), birth.getDate()); if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) next.setFullYear(now.getFullYear() + 1); return Math.ceil((next.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000); }
 function birthdayLabel(value: string) { const birth = new Date(`${value}T12:00:00`); return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long" }).format(birth); }

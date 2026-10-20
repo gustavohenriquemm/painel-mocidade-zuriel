@@ -6,7 +6,15 @@ import { leaderErrorResponse, requireLeaderAccess } from "@/app/leader-access";
 
 export const dynamic = "force-dynamic";
 
-const seedMembers = [
+type SeedMember = readonly [
+  name: string,
+  birthDate: string,
+  baptismStatus: "batizado" | "nao_batizado" | "preparacao" | "sem_registro",
+  notes: string,
+  role?: string,
+];
+
+const seedMembers: readonly SeedMember[] = [
   ["Adriana", "1900-11-06", "batizado", ""],
   ["Adrieli", "1900-02-14", "sem_registro", "Batismo, não tenho registro."],
   ["Beatriz Dantas", "1900-12-09", "batizado", ""],
@@ -36,7 +44,12 @@ const seedMembers = [
   ["Thais", "1900-07-25", "batizado", "Batismo, não tenho registro."],
   ["Thais Monique", "1900-11-09", "sem_registro", "Batismo, não tenho registro."],
   ["Yasmin (Didi)", "1900-05-17", "batizado", ""],
-] as const;
+  ["Gustavo Henrique", "1900-01-01", "sem_registro", "Data de nascimento, telefone, bairro e situação de batismo pendentes."],
+  ["Victor", "1900-01-01", "sem_registro", "Data de nascimento, telefone, bairro e situação de batismo pendentes.", "Líder"],
+  ["Douglas", "1900-01-01", "sem_registro", "Novo membro. Data de nascimento, telefone, bairro e situação de batismo pendentes."],
+  ["Ygor", "1900-01-01", "sem_registro", "Data de nascimento, telefone, bairro e situação de batismo pendentes."],
+  ["Yasmin Gabrielly", "1900-01-01", "sem_registro", "Data de nascimento, telefone, bairro e situação de batismo pendentes.", "Regente"],
+];
 
 export async function GET() {
   try {
@@ -56,9 +69,11 @@ export async function GET() {
         birthDate: item[1],
         phone: "Não informado",
         neighborhood: "Não informado",
-        role: "Membro",
+        role: item[4] ?? "Membro",
         baptismStatus: item[2],
-        notes: [item[3], "Ano de nascimento, telefone, bairro e função não informados no documento."].filter(Boolean).join(" "),
+        notes: item[1] === "1900-01-01"
+          ? item[3]
+          : [item[3], "Ano de nascimento, telefone, bairro e função não informados no documento."].filter(Boolean).join(" "),
         createdAt: index + 1,
       }));
     await db.batch([
