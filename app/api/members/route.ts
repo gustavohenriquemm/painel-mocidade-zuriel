@@ -26,7 +26,6 @@ const seedMembers: readonly SeedMember[] = [
   ["Estela", "1900-04-11", "nao_batizado", ""],
   ["Franciel", "1900-01-23", "batizado", ""],
   ["Franciele", "1900-05-14", "batizado", ""],
-  ["Gisele", "1900-03-21", "batizado", ""],
   ["Ingrid", "1900-07-15", "batizado", ""],
   ["Isabela", "1900-09-10", "batizado", ""],
   ["Jefferson Costa", "1900-11-10", "batizado", ""],
