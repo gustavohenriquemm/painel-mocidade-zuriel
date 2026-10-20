@@ -128,6 +128,8 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
   const [activePage, setActivePage] = useState<Page>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [recentOnly, setRecentOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<Status | "todos">("todos");
   const [roleFilter, setRoleFilter] = useState("todos");
   const [neighborhoodFilter, setNeighborhoodFilter] = useState("todos");
@@ -170,22 +172,35 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
   const neighborhoods = useMemo(() => [...new Set(members.map((m) => m.neighborhood))].sort(), [members]);
   const roles = useMemo(() => [...new Set(members.map((m) => m.role))].sort(), [members]);
 
+  const globalResults = useMemo(() => {
+    const term = normalizeText(search.trim());
+    if (!term) return [];
+    return members.filter((member) => normalizeText([
+      member.fullName,
+      member.phone,
+      member.role,
+      member.neighborhood,
+      statusMeta[member.baptismStatus].label,
+    ].join(" ")).includes(term)).slice(0, 6);
+  }, [members, search]);
+
   const filteredMembers = useMemo(() => {
     return members.filter((member) => {
       const age = getAge(member.birthDate);
-      const matchesSearch = `${member.fullName} ${member.phone}`.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = normalizeText(`${member.fullName} ${member.phone} ${member.role} ${member.neighborhood}`).includes(normalizeText(search));
       const matchesStatus = statusFilter === "todos" || member.baptismStatus === statusFilter;
       const matchesRole = roleFilter === "todos" || member.role === roleFilter;
       const matchesNeighborhood = neighborhoodFilter === "todos" || member.neighborhood === neighborhoodFilter;
+      const matchesRecent = !recentOnly || Date.now() - member.createdAt < 30 * 86400000;
       const matchesAge = ageFilter === "todos" ||
         (ageFilter === "pendente" && age === null) ||
         (ageFilter === "ate15" && age !== null && age <= 15) ||
         (ageFilter === "16a20" && age !== null && age >= 16 && age <= 20) ||
         (ageFilter === "21a25" && age !== null && age >= 21 && age <= 25) ||
         (ageFilter === "26mais" && age !== null && age >= 26);
-      return matchesSearch && matchesStatus && matchesRole && matchesNeighborhood && matchesAge;
+      return matchesSearch && matchesStatus && matchesRole && matchesNeighborhood && matchesAge && matchesRecent;
     });
-  }, [members, search, statusFilter, roleFilter, neighborhoodFilter, ageFilter]);
+  }, [members, search, statusFilter, roleFilter, neighborhoodFilter, ageFilter, recentOnly]);
 
   function showToast(message: string) {
     setToast(message);
@@ -198,6 +213,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     setRoleFilter("todos");
     setNeighborhoodFilter("todos");
     setAgeFilter("todos");
+    setRecentOnly(false);
   }
 
   async function saveMember(draft: MemberDraft) {
@@ -343,6 +359,16 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     setSidebarOpen(false);
   }
 
+  function openMemberList(options?: { status?: Status; recent?: boolean }) {
+    setSearch("");
+    setStatusFilter(options?.status ?? "todos");
+    setRoleFilter("todos");
+    setNeighborhoodFilter("todos");
+    setAgeFilter("todos");
+    setRecentOnly(Boolean(options?.recent));
+    navigate("membros");
+  }
+
   const title = pageTitles[activePage];
 
   return (
@@ -374,11 +400,36 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
             </div>
           </div>
           <div className="top-actions">
-            <label className="global-search">
-              <Search size={17} />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar membro, relatório..." />
-              <kbd>⌘ K</kbd>
-            </label>
+            <div className="global-search-wrap">
+              <label className="global-search">
+                <Search size={17} />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => window.setTimeout(() => setSearchFocused(false), 120)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && search.trim()) { setSearchFocused(false); navigate("membros"); }
+                    if (event.key === "Escape") setSearchFocused(false);
+                  }}
+                  placeholder="Buscar membro..."
+                  aria-label="Pesquisa geral de membros"
+                />
+                <kbd>↵</kbd>
+              </label>
+              {searchFocused && search.trim() && (
+                <div className="global-search-results" role="listbox" aria-label="Resultados da pesquisa">
+                  {globalResults.length ? globalResults.map((member) => (
+                    <button type="button" key={member.id} onMouseDown={(event) => { event.preventDefault(); setModal({ type: "view", member }); setSearchFocused(false); }}>
+                      <Avatar name={member.fullName} />
+                      <span><strong>{member.fullName}</strong><small>{member.role} · {statusMeta[member.baptismStatus].label}</small></span>
+                      <ChevronDown size={15} />
+                    </button>
+                  )) : <div className="global-search-empty">Nenhum membro encontrado.</div>}
+                  {globalResults.length > 0 && <button type="button" className="global-search-all" onMouseDown={(event) => { event.preventDefault(); setSearchFocused(false); navigate("membros"); }}><Search size={14} /> Ver todos os resultados</button>}
+                </div>
+              )}
+            </div>
             <button className="notification-button" aria-label="Notificações"><Bell size={19} /><span /></button>
             <div className="profile">
               <div className="avatar">{initials(profile?.displayName ?? user.name)}</div>
@@ -391,7 +442,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
         <div className="page-content">
           {loading ? <LoadingState /> : (
             <>
-              {activePage === "dashboard" && <DashboardPage members={members} metrics={metrics} setPage={navigate} setModal={setModal} />}
+              {activePage === "dashboard" && <DashboardPage members={members} metrics={metrics} setPage={navigate} openMembers={openMemberList} setModal={setModal} />}
               {activePage === "membros" && (
                 <MembersPage
                   members={filteredMembers}
@@ -406,6 +457,8 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
                   setNeighborhoodFilter={setNeighborhoodFilter}
                   ageFilter={ageFilter}
                   setAgeFilter={setAgeFilter}
+                  recentOnly={recentOnly}
+                  setRecentOnly={setRecentOnly}
                   roles={roles}
                   neighborhoods={neighborhoods}
                   clearFilters={clearFilters}
@@ -437,7 +490,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
   );
 }
 
-function DashboardPage({ members, metrics, setPage, setModal }: { members: Member[]; metrics: Metrics; setPage: (page: Page) => void; setModal: (modal: { type: "new" | "edit" | "view"; member?: Member }) => void }) {
+function DashboardPage({ members, metrics, setPage, openMembers, setModal }: { members: Member[]; metrics: Metrics; setPage: (page: Page) => void; openMembers: (options?: { status?: Status; recent?: boolean }) => void; setModal: (modal: { type: "new" | "edit" | "view"; member?: Member }) => void }) {
   const distributions = [
     { label: "Até 15", count: members.filter((m) => { const age = getAge(m.birthDate); return age !== null && age <= 15; }).length },
     { label: "16 – 20", count: members.filter((m) => inAge(m, 16, 20)).length },
@@ -452,21 +505,21 @@ function DashboardPage({ members, metrics, setPage, setModal }: { members: Membe
   const notPct = metrics.total ? (metrics.notBaptized / metrics.total) * 100 : 0;
 
   const cards = [
-    { label: "Total de membros", value: metrics.total, hint: "base atualizada", icon: Users },
-    { label: "Batizados", value: metrics.baptized, hint: `${Math.round(baptPct)}% dos membros`, icon: Droplets },
-    { label: "Não batizados", value: metrics.notBaptized, hint: `${Math.round(notPct)}% dos membros`, icon: UserRound },
-    { label: "Novos membros", value: metrics.newMembers, hint: "nos últimos 30 dias", icon: Plus },
-    { label: "Média de idade", value: metrics.averageAge === null ? "Pendente" : `${metrics.averageAge} anos`, hint: metrics.averageAge === null ? "anos ainda não informados" : "perfil da mocidade", icon: CalendarDays },
+    { label: "Total de membros", value: metrics.total, hint: "ver lista completa", icon: Users, action: () => openMembers() },
+    { label: "Batizados", value: metrics.baptized, hint: `${Math.round(baptPct)}% dos membros`, icon: Droplets, action: () => openMembers({ status: "batizado" }) },
+    { label: "Não batizados", value: metrics.notBaptized, hint: `${Math.round(notPct)}% dos membros`, icon: UserRound, action: () => openMembers({ status: "nao_batizado" }) },
+    { label: "Novos membros", value: metrics.newMembers, hint: "abrir últimos 30 dias", icon: Plus, action: () => openMembers({ recent: true }) },
+    { label: "Média de idade", value: metrics.averageAge === null ? "Pendente" : `${metrics.averageAge} anos`, hint: "ver relatórios", icon: CalendarDays, action: () => setPage("relatorios") },
   ];
 
   return (
     <>
       <section className="metric-grid">
         {cards.map((card) => (
-          <article className="metric-card" key={card.label}>
+          <button type="button" className="metric-card" key={card.label} onClick={card.action} aria-label={`${card.label}: ${card.value}. ${card.hint}`}>
             <div className="metric-icon"><card.icon size={23} /></div>
             <div><span>{card.label}</span><strong>{card.value}</strong><small><b>↗</b> {card.hint}</small></div>
-          </article>
+          </button>
         ))}
       </section>
 
@@ -518,6 +571,7 @@ function MembersPage(props: {
   statusFilter: Status | "todos"; setStatusFilter: (value: Status | "todos") => void;
   roleFilter: string; setRoleFilter: (value: string) => void; neighborhoodFilter: string; setNeighborhoodFilter: (value: string) => void;
   ageFilter: string; setAgeFilter: (value: string) => void; roles: string[]; neighborhoods: string[];
+  recentOnly: boolean; setRecentOnly: (value: boolean) => void;
   clearFilters: () => void; setModal: (modal: { type: "new" | "edit" | "view"; member?: Member }) => void;
   setDeleteTarget: (member: Member) => void; exportCsv: () => void;
 }) {
@@ -533,6 +587,7 @@ function MembersPage(props: {
         <FilterSelect label="Faixa etária" value={props.ageFilter} onChange={props.setAgeFilter} options={[['todos','Todas'],['pendente','Ano pendente'],['ate15','Até 15'],['16a20','16 a 20'],['21a25','21 a 25'],['26mais','26 ou mais']]} />
         <FilterSelect label="Cargo / Função" value={props.roleFilter} onChange={props.setRoleFilter} options={[['todos','Todos'], ...props.roles.map((v) => [v,v])]} />
         <FilterSelect label="Bairro" value={props.neighborhoodFilter} onChange={props.setNeighborhoodFilter} options={[['todos','Todos'], ...props.neighborhoods.map((v) => [v,v])]} />
+        <button className={`recent-filter ${props.recentOnly ? "active" : ""}`} onClick={() => props.setRecentOnly(!props.recentOnly)}><Plus size={15} /> Novos (30 dias)</button>
         <button className="clear-button" onClick={props.clearFilters}><SlidersHorizontal size={16} /> Limpar filtros</button>
       </div>
       <MemberTable members={props.members} onView={(member) => props.setModal({ type: "view", member })} onEdit={(member) => props.setModal({ type: "edit", member })} onDelete={props.setDeleteTarget} />
@@ -761,6 +816,7 @@ export function ZurielLogo({ compact = false }: { compact?: boolean }) {
   return <div className={`zuriel-logo ${compact ? "compact" : ""}`}><svg viewBox="0 0 56 76" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff078"/><stop offset=".4" stopColor="#ffc400"/><stop offset="1" stopColor="#bd7400"/></linearGradient></defs><path fill="url(#gold)" d="M29 2c6 13-5 19 1 29 4 7 11 7 13 15 3 12-6 25-20 28 6-5 8-10 6-15-2-4-6-5-7-10-2-7 5-12 6-19-6 6-16 12-17 23-7-10-4-19 3-27C21 18 28 12 29 2Z"/><path fill="#050505" d="M30 36c2 8 10 10 7 20-2 6-7 10-13 13 4-6 1-10-2-13-4-5 2-13 8-20Z"/></svg><div><small>MOCIDADE</small><strong>Zuriel</strong><em>UMA GERAÇÃO QUE ADORA</em></div></div>;
 }
 
+function normalizeText(value: string) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR"); }
 function getAge(birthDate: string): number | null { const birth = new Date(`${birthDate}T12:00:00`); if (!Number.isFinite(birth.getTime()) || birth.getFullYear() <= 1900) return null; const now = new Date(); let age = now.getFullYear() - birth.getFullYear(); if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--; return age; }
 function ageLabel(birthDate: string) { const age = getAge(birthDate); return age === null ? "Ano pendente" : `${age} anos`; }
 function inAge(member: Member, min: number, max: number) { const age = getAge(member.birthDate); return age !== null && age >= min && age <= max; }
