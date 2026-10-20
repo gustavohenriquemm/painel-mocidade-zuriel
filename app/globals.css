@@ -40,3 +40,5 @@
 @media(max-width:1100px){.module-form form{grid-template-columns:repeat(3,1fr)}.module-form .primary-button{grid-column:span 3}.project-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:720px){.schedule-list,.project-grid,.finance-metrics{grid-template-columns:1fr}.module-form form{grid-template-columns:1fr 1fr}.module-form .module-wide{grid-column:span 2}.module-form .primary-button{grid-column:span 2}.schedule-card{grid-template-columns:56px 1fr auto}.finance-metric{min-height:88px}}
 @media(max-width:460px){.module-form form{grid-template-columns:1fr}.module-form .module-wide,.module-form .primary-button{grid-column:auto}.module-form-head{align-items:flex-start;flex-direction:column}.schedule-card{grid-template-columns:52px 1fr}.schedule-card>.module-actions{grid-column:2;justify-self:end}.project-meta{grid-template-columns:1fr}}
+/* Evita o zoom automático do iOS ao focar campos menores que 16px. */
+@media(max-width:900px){html{-webkit-text-size-adjust:100%}input:not([type=checkbox]):not([type=range]),select,textarea{font-size:16px!important}}
