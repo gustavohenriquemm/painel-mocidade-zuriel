@@ -71,6 +71,13 @@
       "when": 1792518000000,
       "tag": "0009_update_member_roles_baptism",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1792522939565,
+      "tag": "0010_two_baptism_statuses",
+      "breakpoints": true
     }
   ]
 }

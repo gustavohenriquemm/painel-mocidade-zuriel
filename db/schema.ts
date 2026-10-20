@@ -9,7 +9,7 @@ export const members = sqliteTable("members", {
   neighborhood: text("neighborhood").notNull(),
   role: text("role").notNull(),
   baptismStatus: text("baptism_status", {
-    enum: ["batizado", "nao_batizado", "preparacao", "sem_registro"],
+    enum: ["batizado", "nao_batizado"],
   }).notNull(),
   notes: text("notes").notNull().default(""),
   createdAt: integer("created_at").notNull(),

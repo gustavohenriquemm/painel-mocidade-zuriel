@@ -13,7 +13,7 @@ export async function PATCH(
   const { id } = await context.params;
   const body = await request.json();
 
-  if (!["batizado", "nao_batizado", "preparacao", "sem_registro"].includes(String(body.baptismStatus))) {
+  if (!["batizado", "nao_batizado"].includes(String(body.baptismStatus))) {
     return NextResponse.json({ error: "Status inválido" }, { status: 400 });
   }
 
@@ -23,7 +23,7 @@ export async function PATCH(
     phone: String(body.phone).trim(),
     neighborhood: String(body.neighborhood).trim(),
     role: String(body.role).trim(),
-    baptismStatus: body.baptismStatus as "batizado" | "nao_batizado" | "preparacao" | "sem_registro",
+    baptismStatus: body.baptismStatus as "batizado" | "nao_batizado",
     notes: String(body.notes ?? "").trim(),
   };
 

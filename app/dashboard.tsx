@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { memberPhoto } from "./member-photos";
 
-type Status = "batizado" | "nao_batizado" | "preparacao" | "sem_registro";
+type Status = "batizado" | "nao_batizado";
 type Page = "dashboard" | "membros" | "batismo" | "cronograma" | "projetos" | "financeiro" | "aniversariantes" | "relatorios" | "lideranca" | "configuracoes";
 
 type Member = {
@@ -68,7 +68,7 @@ type Leader = {
 };
 
 type ProfileDraft = Pick<Leader, "displayName" | "phone" | "ministry" | "bio">;
-type Metrics = { total: number; baptized: number; notBaptized: number; preparation: number; unrecorded: number; newMembers: number; averageAge: number | null };
+type Metrics = { total: number; baptized: number; notBaptized: number; newMembers: number; averageAge: number | null };
 type ScheduleEvent = { id: string; title: string; eventDate: string; eventTime: string; location: string; category: "culto" | "ensaio" | "reuniao" | "evento" | "outro"; description: string; createdBy: string; createdAt: number };
 type Project = { id: string; title: string; description: string; responsible: string; dueDate: string; progress: number; status: "planejado" | "em_andamento" | "concluido" | "pausado"; createdBy: string; createdAt: number; updatedAt: number };
 type FinanceEntry = { id: string; type: "receita" | "despesa"; description: string; category: string; amountCents: number; entryDate: string; createdBy: string; createdAt: number };
@@ -115,8 +115,6 @@ const pageTitles: Record<Page, { eyebrow: string; title: string; description: st
 const statusMeta: Record<Status, { label: string; className: string }> = {
   batizado: { label: "Batizado", className: "status-green" },
   nao_batizado: { label: "Não batizado", className: "status-gold" },
-  preparacao: { label: "Em preparação", className: "status-blue" },
-  sem_registro: { label: "Sem registro", className: "status-gray" },
 };
 
 export default function Dashboard({ user, signOutPath }: { user: { name: string; username: string; role: Leader["accessRole"] }; signOutPath: string }) {
@@ -163,12 +161,10 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     const total = members.length;
     const baptized = members.filter((m) => m.baptismStatus === "batizado").length;
     const notBaptized = members.filter((m) => m.baptismStatus === "nao_batizado").length;
-    const preparation = members.filter((m) => m.baptismStatus === "preparacao").length;
     const newMembers = members.filter((m) => Date.now() - m.createdAt < 30 * 86400000).length;
-    const unrecorded = members.filter((m) => m.baptismStatus === "sem_registro").length;
     const knownAges = members.map((member) => getAge(member.birthDate)).filter((age): age is number => age !== null);
     const averageAge = knownAges.length ? Math.round(knownAges.reduce((sum, age) => sum + age, 0) / knownAges.length) : null;
-    return { total, baptized, notBaptized, preparation, unrecorded, newMembers, averageAge };
+    return { total, baptized, notBaptized, newMembers, averageAge };
   }, [members]);
 
   const neighborhoods = useMemo(() => [...new Set(members.map((m) => m.neighborhood))].sort(), [members]);
@@ -453,14 +449,12 @@ function DashboardPage({ members, metrics, setPage, setModal }: { members: Membe
   ];
   const max = Math.max(...distributions.map((item) => item.count), 1);
   const baptPct = metrics.total ? (metrics.baptized / metrics.total) * 100 : 0;
-  const prepPct = metrics.total ? (metrics.preparation / metrics.total) * 100 : 0;
   const notPct = metrics.total ? (metrics.notBaptized / metrics.total) * 100 : 0;
-  const unrecordedPct = Math.max(0, 100 - baptPct - prepPct - notPct);
 
   const cards = [
     { label: "Total de membros", value: metrics.total, hint: "base atualizada", icon: Users },
     { label: "Batizados", value: metrics.baptized, hint: `${Math.round(baptPct)}% dos membros`, icon: Droplets },
-    { label: "Em preparação", value: metrics.preparation, hint: "jornada em andamento", icon: UserRound },
+    { label: "Não batizados", value: metrics.notBaptized, hint: `${Math.round(notPct)}% dos membros`, icon: UserRound },
     { label: "Novos membros", value: metrics.newMembers, hint: "nos últimos 30 dias", icon: Plus },
     { label: "Média de idade", value: metrics.averageAge === null ? "Pendente" : `${metrics.averageAge} anos`, hint: metrics.averageAge === null ? "anos ainda não informados" : "perfil da mocidade", icon: CalendarDays },
   ];
@@ -497,14 +491,12 @@ function DashboardPage({ members, metrics, setPage, setModal }: { members: Membe
         <article className="panel baptism-chart-panel">
           <PanelHeader icon={<Droplets size={18} />} title="Status de batismo" />
           <div className="donut-layout">
-            <div className="donut" style={{ background: `conic-gradient(#ffbd00 0 ${baptPct}%, #8c6500 ${baptPct}% ${baptPct + prepPct}%, #d8d8d8 ${baptPct + prepPct}% ${baptPct + prepPct + notPct}%, #686b70 ${baptPct + prepPct + notPct}% 100%)` }}>
+            <div className="donut" style={{ background: `conic-gradient(#ffbd00 0 ${baptPct}%, #d8d8d8 ${baptPct}% 100%)` }}>
               <div><strong>{metrics.total}</strong><span>membros</span></div>
             </div>
             <div className="legend">
               <LegendRow color="#ffbd00" label="Batizados" value={metrics.baptized} pct={baptPct} />
-              <LegendRow color="#8c6500" label="Em preparação" value={metrics.preparation} pct={prepPct} />
               <LegendRow color="#d8d8d8" label="Não batizados" value={metrics.notBaptized} pct={notPct} />
-              <LegendRow color="#686b70" label="Sem registro" value={metrics.unrecorded} pct={unrecordedPct} />
             </div>
           </div>
         </article>
@@ -537,7 +529,7 @@ function MembersPage(props: {
       </div>
       <div className="filters-grid">
         <label className="search-field"><Search size={16} /><input value={props.search} onChange={(e) => props.setSearch(e.target.value)} placeholder="Buscar membro..." /></label>
-        <FilterSelect label="Status" value={props.statusFilter} onChange={(v) => props.setStatusFilter(v as Status | "todos")} options={[['todos','Todos'],['batizado','Batizado'],['preparacao','Em preparação'],['nao_batizado','Não batizado'],['sem_registro','Sem registro']]} />
+        <FilterSelect label="Status" value={props.statusFilter} onChange={(v) => props.setStatusFilter(v as Status | "todos")} options={[['todos','Todos'],['batizado','Batizado'],['nao_batizado','Não batizado']]} />
         <FilterSelect label="Faixa etária" value={props.ageFilter} onChange={props.setAgeFilter} options={[['todos','Todas'],['pendente','Ano pendente'],['ate15','Até 15'],['16a20','16 a 20'],['21a25','21 a 25'],['26mais','26 ou mais']]} />
         <FilterSelect label="Cargo / Função" value={props.roleFilter} onChange={props.setRoleFilter} options={[['todos','Todos'], ...props.roles.map((v) => [v,v])]} />
         <FilterSelect label="Bairro" value={props.neighborhoodFilter} onChange={props.setNeighborhoodFilter} options={[['todos','Todos'], ...props.neighborhoods.map((v) => [v,v])]} />
@@ -551,18 +543,14 @@ function MembersPage(props: {
 
 function BaptismPage({ members, metrics, setModal }: { members: Member[]; metrics: Metrics; setModal: (modal: { type: "view"; member: Member }) => void }) {
   const groups: { status: Status; title: string; description: string }[] = [
-    { status: "preparacao", title: "Em preparação", description: "Acompanhamento e classe de batismo" },
-    { status: "nao_batizado", title: "Próximos passos", description: "Membros que ainda não iniciaram a preparação" },
-    { status: "batizado", title: "Batizados", description: "Membros que concluíram essa jornada" },
-    { status: "sem_registro", title: "Sem registro", description: "Situação de batismo a confirmar" },
+    { status: "batizado", title: "Batizados", description: "Membros que já foram batizados" },
+    { status: "nao_batizado", title: "Não batizados", description: "Membros que ainda não foram batizados" },
   ];
   return (
     <>
       <section className="compact-metrics">
         <MiniMetric icon={<Droplets />} value={metrics.baptized} label="Batizados" />
-        <MiniMetric icon={<Clock3 />} value={metrics.preparation} label="Em preparação" />
         <MiniMetric icon={<UserRound />} value={metrics.notBaptized} label="Não batizados" />
-        <MiniMetric icon={<FileText />} value={metrics.unrecorded} label="Sem registro" />
         <MiniMetric icon={<ShieldCheck />} value={`${metrics.total ? Math.round(metrics.baptized / metrics.total * 100) : 0}%`} label="Taxa de batismo" />
       </section>
       <section className="journey-grid">
@@ -647,10 +635,10 @@ function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metri
   return (
     <>
       <section className="report-grid">
-        <article className="panel report-summary"><PanelHeader icon={<Sparkles size={18} />} title="Resumo da mocidade" /><div className="report-big-number"><strong>{metrics.total}</strong><span>membros cadastrados</span></div><div className="progress-row"><span>Batizados</span><div><i style={{ width: `${metrics.total ? metrics.baptized / metrics.total * 100 : 0}%` }} /></div><b>{metrics.baptized}</b></div><div className="progress-row"><span>Preparação</span><div><i style={{ width: `${metrics.total ? metrics.preparation / metrics.total * 100 : 0}%` }} /></div><b>{metrics.preparation}</b></div></article>
+        <article className="panel report-summary"><PanelHeader icon={<Sparkles size={18} />} title="Resumo da mocidade" /><div className="report-big-number"><strong>{metrics.total}</strong><span>membros cadastrados</span></div><div className="progress-row"><span>Batizados</span><div><i style={{ width: `${metrics.total ? metrics.baptized / metrics.total * 100 : 0}%` }} /></div><b>{metrics.baptized}</b></div><div className="progress-row"><span>Não batizados</span><div><i style={{ width: `${metrics.total ? metrics.notBaptized / metrics.total * 100 : 0}%` }} /></div><b>{metrics.notBaptized}</b></div></article>
         <article className="panel neighborhood-report"><PanelHeader icon={<Database size={18} />} title="Membros por bairro" /><div className="ranking-list">{topNeighborhoods.map((item, index) => <div key={item.name}><b>{index + 1}</b><span>{item.name}</span><i><em style={{ width: `${item.count / Math.max(topNeighborhoods[0]?.count ?? 1, 1) * 100}%` }} /></i><strong>{item.count}</strong></div>)}</div></article>
       </section>
-      <article className="panel exports-panel"><div className="section-heading"><div><span className="title-icon"><Download size={18} /></span><div><h2>Central de exportações</h2><p>Baixe relatórios para compartilhar com a liderança</p></div></div></div><div className="export-cards"><button onClick={() => exportCsv()}><FileText size={22} /><span><strong>Lista completa de membros</strong><small>Todos os dados cadastrais em Excel</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => m.baptismStatus === "preparacao"))}><Droplets size={22} /><span><strong>Relatório de batismo</strong><small>Membros em preparação</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => hasKnownBirthday(m.birthDate) && new Date(`${m.birthDate}T12:00:00`).getMonth() === new Date().getMonth()))}><Cake size={22} /><span><strong>Aniversariantes do mês</strong><small>Lista para celebrações</small></span><Download size={18} /></button></div></article>
+      <article className="panel exports-panel"><div className="section-heading"><div><span className="title-icon"><Download size={18} /></span><div><h2>Central de exportações</h2><p>Baixe relatórios para compartilhar com a liderança</p></div></div></div><div className="export-cards"><button onClick={() => exportCsv()}><FileText size={22} /><span><strong>Lista completa de membros</strong><small>Todos os dados cadastrais em Excel</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => m.baptismStatus === "nao_batizado"))}><Droplets size={22} /><span><strong>Relatório de batismo</strong><small>Membros não batizados</small></span><Download size={18} /></button><button onClick={() => exportCsv(members.filter((m) => hasKnownBirthday(m.birthDate) && new Date(`${m.birthDate}T12:00:00`).getMonth() === new Date().getMonth()))}><Cake size={22} /><span><strong>Aniversariantes do mês</strong><small>Lista para celebrações</small></span><Download size={18} /></button></div></article>
     </>
   );
 }
@@ -737,7 +725,7 @@ function MemberModal({ modal, saving, onClose, onSave }: { modal: { type: "new" 
       <label>Telefone / WhatsApp *<input required value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} placeholder="(00) 00000-0000" /></label>
       <label>Bairro *<input required value={draft.neighborhood} onChange={(e) => setDraft({ ...draft, neighborhood: e.target.value })} placeholder="Ex.: Centro" /></label>
       <label>Cargo ou função *<input required value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })} placeholder="Ex.: Membro" /></label>
-      <label className="field-wide">Status de batismo *<select value={draft.baptismStatus} onChange={(e) => setDraft({ ...draft, baptismStatus: e.target.value as Status })}><option value="batizado">Batizado</option><option value="nao_batizado">Não batizado</option><option value="preparacao">Em preparação</option><option value="sem_registro">Sem registro</option></select></label>
+      <label className="field-wide">Status de batismo *<select value={draft.baptismStatus} onChange={(e) => setDraft({ ...draft, baptismStatus: e.target.value as Status })}><option value="batizado">Batizado</option><option value="nao_batizado">Não batizado</option></select></label>
       <label className="field-wide">Observações adicionais<textarea value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={3} placeholder="Informações relevantes sobre o membro" /></label>
       <div className="form-actions"><button type="button" className="ghost-button" onClick={onClose}>Cancelar</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Salvando..." : modal.type === "edit" ? "Salvar alterações" : "Cadastrar membro"}</button></div>
     </form>}
