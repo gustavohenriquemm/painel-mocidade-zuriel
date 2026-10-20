@@ -369,6 +369,16 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     navigate("membros");
   }
 
+  function openSearchResults() {
+    setStatusFilter("todos");
+    setRoleFilter("todos");
+    setNeighborhoodFilter("todos");
+    setAgeFilter("todos");
+    setRecentOnly(false);
+    setSearchFocused(false);
+    navigate("membros");
+  }
+
   const title = pageTitles[activePage];
 
   return (
@@ -409,7 +419,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => window.setTimeout(() => setSearchFocused(false), 120)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && search.trim()) { setSearchFocused(false); navigate("membros"); }
+                    if (event.key === "Enter" && search.trim()) openSearchResults();
                     if (event.key === "Escape") setSearchFocused(false);
                   }}
                   placeholder="Buscar membro..."
@@ -426,7 +436,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
                       <ChevronDown size={15} />
                     </button>
                   )) : <div className="global-search-empty">Nenhum membro encontrado.</div>}
-                  {globalResults.length > 0 && <button type="button" className="global-search-all" onMouseDown={(event) => { event.preventDefault(); setSearchFocused(false); navigate("membros"); }}><Search size={14} /> Ver todos os resultados</button>}
+                  {globalResults.length > 0 && <button type="button" className="global-search-all" onMouseDown={(event) => { event.preventDefault(); openSearchResults(); }}><Search size={14} /> Ver todos os resultados</button>}
                 </div>
               )}
             </div>
