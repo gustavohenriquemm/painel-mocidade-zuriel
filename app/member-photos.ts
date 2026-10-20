@@ -1,6 +1,7 @@
 const photos: Record<string, string> = {
   "adriana": "/membros/w10.webp",
   "beatriz dantas": "/membros/w16.webp",
+  "beatriz elienay": "/membros/beatriz-elienay.webp",
   "carlos cadu": "/membros/m03.webp",
   "dalva": "/membros/w03.webp",
   "didi": "/membros/w15.webp",
@@ -32,6 +33,8 @@ const photos: Record<string, string> = {
   "renata frezarine": "/membros/w05.webp",
   "renata nogueira": "/membros/w05.webp",
   "renata matheus": "/membros/w09.webp",
+  "thais": "/membros/thais.webp",
+  "thais monique": "/membros/thais-monique.webp",
   "victor": "/membros/m07.webp",
   "yasmin didi": "/membros/w08.webp",
   "yasmin gabrielly": "/membros/w11.webp",
