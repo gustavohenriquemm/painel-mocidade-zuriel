@@ -12,6 +12,7 @@ const photos: Record<string, string> = {
   "eric": "/membros/m14.webp",
   "eric rodrigues": "/membros/m14.webp",
   "estela": "/membros/estela.webp",
+  "stela": "/membros/estela.webp",
   "franciel": "/membros/m01.webp",
   "franciele": "/membros/w07.webp",
   "gustavo henrique": "/membros/m06.webp",
