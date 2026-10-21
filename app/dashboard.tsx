@@ -163,7 +163,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     const total = members.length;
     const baptized = members.filter((m) => m.baptismStatus === "batizado").length;
     const notBaptized = members.filter((m) => m.baptismStatus === "nao_batizado").length;
-    const newMembers = members.filter((m) => Date.now() - m.createdAt < 30 * 86400000).length;
+    const newMembers = members.filter(isNewMember).length;
     const knownAges = members.map((member) => getAge(member.birthDate)).filter((age): age is number => age !== null);
     const averageAge = knownAges.length ? Math.round(knownAges.reduce((sum, age) => sum + age, 0) / knownAges.length) : null;
     return { total, baptized, notBaptized, newMembers, averageAge };
@@ -191,7 +191,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
       const matchesStatus = statusFilter === "todos" || member.baptismStatus === statusFilter;
       const matchesRole = roleFilter === "todos" || member.role === roleFilter;
       const matchesNeighborhood = neighborhoodFilter === "todos" || member.neighborhood === neighborhoodFilter;
-      const matchesRecent = !recentOnly || Date.now() - member.createdAt < 30 * 86400000;
+      const matchesRecent = !recentOnly || isNewMember(member);
       const matchesAge = ageFilter === "todos" ||
         (ageFilter === "pendente" && age === null) ||
         (ageFilter === "ate15" && age !== null && age <= 15) ||
@@ -827,6 +827,13 @@ export function ZurielLogo({ compact = false }: { compact?: boolean }) {
 }
 
 function normalizeText(value: string) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR"); }
+const INITIAL_MEMBER_IMPORT_MAX_CREATED_AT = 1792447200005;
+function isNewMember(member: Member) {
+  const createdAfterInitialImport = member.createdAt > INITIAL_MEMBER_IMPORT_MAX_CREATED_AT;
+  const withinThirtyDays = Date.now() - member.createdAt < 30 * 86400000;
+  const explicitlyMarkedAsNew = normalizeText(member.notes).includes("novo membro");
+  return explicitlyMarkedAsNew || (createdAfterInitialImport && withinThirtyDays);
+}
 function getAge(birthDate: string): number | null { const birth = new Date(`${birthDate}T12:00:00`); if (!Number.isFinite(birth.getTime()) || birth.getFullYear() <= 1900) return null; const now = new Date(); let age = now.getFullYear() - birth.getFullYear(); if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--; return age; }
 function ageLabel(birthDate: string) { const age = getAge(birthDate); return age === null ? "Ano pendente" : `${age} anos`; }
 function inAge(member: Member, min: number, max: number) { const age = getAge(member.birthDate); return age !== null && age >= min && age <= max; }
