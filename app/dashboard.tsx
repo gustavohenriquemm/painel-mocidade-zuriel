@@ -6,6 +6,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Cake,
+  Camera,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
@@ -51,9 +52,10 @@ type Member = {
   baptismStatus: Status;
   notes: string;
   createdAt: number;
+  hasPhoto?: boolean;
 };
 
-type MemberDraft = Omit<Member, "id" | "ownerId" | "createdAt">;
+type MemberDraft = Omit<Member, "id" | "ownerId" | "createdAt" | "hasPhoto"> & { photoDataUrl?: string };
 
 type Leader = {
   id: string;
@@ -84,6 +86,7 @@ const emptyDraft: MemberDraft = {
   role: "Membro",
   baptismStatus: "nao_batizado",
   notes: "",
+  photoDataUrl: "",
 };
 
 const navItems = [
@@ -431,7 +434,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
                 <div className="global-search-results" role="listbox" aria-label="Resultados da pesquisa">
                   {globalResults.length ? globalResults.map((member) => (
                     <button type="button" key={member.id} onMouseDown={(event) => { event.preventDefault(); setModal({ type: "view", member }); setSearchFocused(false); }}>
-                      <Avatar name={member.fullName} />
+                      <Avatar name={member.fullName} photoUrl={memberPhotoUrl(member)} />
                       <span><strong>{member.fullName}</strong><small>{member.role} · {statusMeta[member.baptismStatus].label}</small></span>
                       <ChevronDown size={15} />
                     </button>
@@ -624,7 +627,7 @@ function BaptismPage({ members, metrics, setModal }: { members: Member[]; metric
           return <article className="panel journey-column" key={group.status}>
             <div className="journey-head"><div><span className={`status-dot ${statusMeta[group.status].className}`} /><h2>{group.title}</h2></div><b>{list.length}</b></div>
             <p>{group.description}</p>
-            <div className="journey-list">{list.map((member) => <button key={member.id} onClick={() => setModal({ type: "view", member })}><Avatar name={member.fullName} /><span><strong>{member.fullName}</strong><small>{member.role}</small></span><ChevronDown size={15} /></button>)}</div>
+            <div className="journey-list">{list.map((member) => <button key={member.id} onClick={() => setModal({ type: "view", member })}><Avatar name={member.fullName} photoUrl={memberPhotoUrl(member)} /><span><strong>{member.fullName}</strong><small>{member.role}</small></span><ChevronDown size={15} /></button>)}</div>
           </article>;
         })}
       </section>
@@ -645,7 +648,7 @@ function BirthdaysPage({ members }: { members: Member[] }) {
       </article>
       <section className="birthday-grid">
         {sorted.slice(0, 12).map((member, index) => <article className="birthday-card panel" key={member.id}>
-          <span className="birthday-rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={member.fullName} large />
+          <span className="birthday-rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={member.fullName} photoUrl={memberPhotoUrl(member)} large />
           <h3>{member.fullName}</h3><p>{member.role}</p>
           <div className="birthday-date"><CalendarDays size={16} /><span>{birthdayLabel(member.birthDate)}</span></div>
           <small>{daysUntilBirthday(member.birthDate) === 0 ? "É hoje!" : `Faltam ${daysUntilBirthday(member.birthDate)} dias`}</small>
@@ -763,28 +766,48 @@ function MemberTable({ members, compact = false, onView, onEdit, onDelete }: { m
       <thead><tr><th><input type="checkbox" aria-label="Selecionar todos" /></th><th>Nome</th><th>Idade</th><th>Data de nascimento</th><th>Telefone</th><th>Bairro</th><th>Cargo / Função</th><th>Status de batismo</th>{!compact && <th>Observações</th>}<th>Ações</th></tr></thead>
       <tbody>{members.map((member) => <tr key={member.id}>
         <td><input type="checkbox" aria-label={`Selecionar ${member.fullName}`} /></td>
-        <td><div className="member-name"><Avatar name={member.fullName} /><span>{member.fullName}</span></div></td>
+        <td><div className="member-name"><Avatar name={member.fullName} photoUrl={memberPhotoUrl(member)} /><span>{member.fullName}</span></div></td>
         <td>{ageLabel(member.birthDate)}</td><td>{formatDate(member.birthDate)}</td><td>{member.phone}</td><td>{member.neighborhood}</td><td>{member.role}</td>
         <td><StatusBadge status={member.baptismStatus} /></td>
         {!compact && <td className="notes-cell">{member.notes || "—"}</td>}
         <td><div className="row-actions"><button aria-label="Visualizar" onClick={() => onView?.(member)}><Eye size={15} /></button><button aria-label="Editar" onClick={() => onEdit?.(member)}><Pencil size={15} /></button>{!compact && <button aria-label="Excluir" className="danger" onClick={() => onDelete?.(member)}><Trash2 size={15} /></button>}</div></td>
       </tr>)}</tbody>
     </table>
-    <div className="mobile-member-list">{members.map((member) => <article key={member.id}><Avatar name={member.fullName} /><div className="mobile-member-info"><strong>{member.fullName}</strong><span>{ageLabel(member.birthDate)} · {member.neighborhood}</span><StatusBadge status={member.baptismStatus} /></div><div className="row-actions"><button onClick={() => (onView ?? onEdit)?.(member)}><Eye size={16} /></button>{onEdit && <button onClick={() => onEdit(member)}><Pencil size={16} /></button>}</div></article>)}</div>
+    <div className="mobile-member-list">{members.map((member) => <article key={member.id}><Avatar name={member.fullName} photoUrl={memberPhotoUrl(member)} /><div className="mobile-member-info"><strong>{member.fullName}</strong><span>{ageLabel(member.birthDate)} · {member.neighborhood}</span><StatusBadge status={member.baptismStatus} /></div><div className="row-actions"><button onClick={() => (onView ?? onEdit)?.(member)}><Eye size={16} /></button>{onEdit && <button onClick={() => onEdit(member)}><Pencil size={16} /></button>}</div></article>)}</div>
   </div>;
 }
 
 function MemberModal({ modal, saving, onClose, onSave }: { modal: { type: "new" | "edit" | "view"; member?: Member }; saving: boolean; onClose: () => void; onSave: (draft: MemberDraft) => void }) {
-  const [draft, setDraft] = useState<MemberDraft>(modal.member ? { fullName: modal.member.fullName, birthDate: modal.member.birthDate, phone: modal.member.phone, neighborhood: modal.member.neighborhood, role: modal.member.role, baptismStatus: modal.member.baptismStatus, notes: modal.member.notes } : emptyDraft);
+  const [draft, setDraft] = useState<MemberDraft>(modal.member ? { fullName: modal.member.fullName, birthDate: modal.member.birthDate, phone: modal.member.phone, neighborhood: modal.member.neighborhood, role: modal.member.role, baptismStatus: modal.member.baptismStatus, notes: modal.member.notes, photoDataUrl: "" } : emptyDraft);
+  const [photoPreparing, setPhotoPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const view = modal.type === "view";
   function submit(event: FormEvent) { event.preventDefault(); onSave(draft); }
+  async function selectPhoto(file?: File) {
+    if (!file) return;
+    setPhotoError("");
+    setPhotoPreparing(true);
+    try {
+      const photoDataUrl = await prepareMemberPhoto(file);
+      setDraft((current) => ({ ...current, photoDataUrl }));
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : "Não foi possível preparar a foto.");
+    } finally {
+      setPhotoPreparing(false);
+    }
+  }
   return <div className="modal-backdrop" role="presentation"><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
     <div className="modal-header"><div><span className="eyebrow">{view ? "Detalhes do cadastro" : modal.type === "edit" ? "Atualização cadastral" : "Novo cadastro"}</span><h2 id="member-modal-title">{view ? modal.member?.fullName : modal.type === "edit" ? "Editar membro" : "Cadastrar novo membro"}</h2></div><button onClick={onClose} aria-label="Fechar"><X size={20} /></button></div>
     {view && modal.member ? <div className="member-detail">
-      <div className="detail-hero"><Avatar name={modal.member.fullName} large /><div><h3>{modal.member.fullName}</h3><p>{modal.member.role}</p><StatusBadge status={modal.member.baptismStatus} /></div></div>
+      <div className="detail-hero"><Avatar name={modal.member.fullName} photoUrl={memberPhotoUrl(modal.member)} large /><div><h3>{modal.member.fullName}</h3><p>{modal.member.role}</p><StatusBadge status={modal.member.baptismStatus} /></div></div>
       <div className="detail-grid"><Detail icon={<CalendarDays />} label="Nascimento" value={`${formatDate(modal.member.birthDate)} · ${ageLabel(modal.member.birthDate)}`} /><Detail icon={<Phone />} label="Telefone / WhatsApp" value={modal.member.phone} /><Detail icon={<MapPinIcon />} label="Bairro" value={modal.member.neighborhood} /><Detail icon={<FileText />} label="Observações" value={modal.member.notes || "Sem observações"} /></div>
       <button className="primary-button full-button" onClick={onClose}>Fechar</button>
     </div> : <form onSubmit={submit} className="member-form">
+      <div className="field-wide member-photo-field">
+        <Avatar name={draft.fullName || "Novo membro"} photoUrl={draft.photoDataUrl || memberPhotoUrl(modal.member)} large />
+        <div className="member-photo-copy"><strong>Foto da pessoa</strong><span>Escolha uma foto da galeria ou tire uma foto pelo celular.</span>{photoError && <small>{photoError}</small>}</div>
+        <label className="photo-picker"><Camera size={16} />{photoPreparing ? "Preparando..." : draft.photoDataUrl || modal.member?.hasPhoto ? "Trocar foto" : "Adicionar foto"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={photoPreparing || saving} onChange={(event) => { const file = event.currentTarget.files?.[0]; void selectPhoto(file); event.currentTarget.value = ""; }} /></label>
+      </div>
       <label className="field-wide">Nome completo *<input required value={draft.fullName} onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} placeholder="Digite o nome completo" /></label>
       <label>Data de nascimento *<input required type="date" value={draft.birthDate} onChange={(e) => setDraft({ ...draft, birthDate: e.target.value })} /></label>
       <label>Telefone / WhatsApp *<input required value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} placeholder="(00) 00000-0000" /></label>
@@ -811,10 +834,13 @@ function MiniMetric({ icon, value, label }: { icon: React.ReactNode; value: numb
 function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="empty-state"><span>{icon}</span><h3>{title}</h3><p>{text}</p></div>; }
 function LoadingState() { return <div className="loading-state"><div className="flame-loader">Z</div><span>Organizando o painel...</span></div>; }
 function StatusBadge({ status }: { status: Status }) { const meta = statusMeta[status]; return <span className={`status-badge ${meta.className}`}><i />{meta.label}</span>; }
-function Avatar({ name, large = false }: { name: string; large?: boolean }) {
-  const photo = memberPhoto(name);
+function Avatar({ name, large = false, photoUrl }: { name: string; large?: boolean; photoUrl?: string }) {
+  const fallback = memberPhoto(name);
+  const desiredPhoto = photoUrl || fallback;
+  const [photo, setPhoto] = useState(desiredPhoto);
+  useEffect(() => setPhoto(desiredPhoto), [desiredPhoto]);
   return <span className={`member-avatar ${photo ? "has-photo" : ""} ${large ? "large" : ""}`} style={{ "--avatar-hue": `${hashName(name) % 360}` } as React.CSSProperties}>
-    {photo ? <img src={photo} alt="" loading="lazy" /> : initials(name)}
+    {photo ? <img src={photo} alt={`Foto de ${name}`} loading="lazy" onError={() => setPhoto(photo !== fallback ? fallback : undefined)} /> : initials(name)}
   </span>;
 }
 function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) { return <div className="detail-item"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></div>; }
@@ -827,6 +853,27 @@ export function ZurielLogo({ compact = false }: { compact?: boolean }) {
 }
 
 function normalizeText(value: string) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR"); }
+function memberPhotoUrl(member?: Member) { return member?.hasPhoto ? `/api/members/${member.id}/photo` : undefined; }
+async function prepareMemberPhoto(file: File) {
+  if (!file.type.startsWith("image/")) throw new Error("Escolha um arquivo de imagem.");
+  if (file.size > 15_000_000) throw new Error("A imagem original é muito grande.");
+
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 900 / image.width, 1125 / image.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Não foi possível processar a foto.");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+
+  for (const quality of [0.84, 0.72, 0.6]) {
+    const dataUrl = canvas.toDataURL("image/webp", quality);
+    if (dataUrl.length < 1_900_000) return dataUrl;
+  }
+  throw new Error("A foto ficou muito grande. Escolha outra imagem.");
+}
 const INITIAL_MEMBER_IMPORT_MAX_CREATED_AT = 1792447200005;
 function isNewMember(member: Member) {
   const createdAfterInitialImport = member.createdAt > INITIAL_MEMBER_IMPORT_MAX_CREATED_AT;

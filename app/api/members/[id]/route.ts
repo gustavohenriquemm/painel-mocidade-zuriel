@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { members } from "@/db/schema";
 import { leaderErrorResponse, requireLeaderAccess } from "@/app/leader-access";
+import { deleteMemberPhoto, hasMemberPhoto, saveMemberPhoto } from "@/app/member-photo-storage";
 
 export async function PATCH(
   request: Request,
@@ -27,11 +28,20 @@ export async function PATCH(
     notes: String(body.notes ?? "").trim(),
   };
 
+  const photoDataUrl = typeof body.photoDataUrl === "string" ? body.photoDataUrl : "";
+  if (photoDataUrl) {
+    try {
+      await saveMemberPhoto(id, photoDataUrl);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível salvar a foto." }, { status: 400 });
+    }
+  }
+
   await getDb()
     .update(members)
     .set(data)
     .where(eq(members.id, id));
-  return NextResponse.json({ id, ...data });
+  return NextResponse.json({ id, ...data, hasPhoto: photoDataUrl ? true : await hasMemberPhoto(id) });
   } catch (error) {
     return leaderErrorResponse(error);
   }
@@ -48,6 +58,7 @@ export async function DELETE(
   await getDb()
     .delete(members)
     .where(eq(members.id, id));
+  await deleteMemberPhoto(id).catch(() => undefined);
   return NextResponse.json({ ok: true });
   } catch (error) {
     return leaderErrorResponse(error);

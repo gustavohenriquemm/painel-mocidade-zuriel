@@ -3,6 +3,7 @@ import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { members } from "@/db/schema";
 import { leaderErrorResponse, requireLeaderAccess } from "@/app/leader-access";
+import { deleteMemberPhoto, listMemberPhotoIds, saveMemberPhoto } from "@/app/member-photo-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,8 @@ export async function GET() {
       .orderBy(desc(members.createdAt));
   }
 
-  return NextResponse.json(data);
+  const photoIds = await listMemberPhotoIds();
+  return NextResponse.json(data.map((member) => ({ ...member, hasPhoto: photoIds.has(member.id) })));
   } catch (error) {
     return leaderErrorResponse(error);
   }
@@ -112,8 +114,22 @@ export async function POST(request: Request) {
     createdAt: Date.now(),
   };
 
-  await getDb().insert(members).values(member);
-  return NextResponse.json(member, { status: 201 });
+  const photoDataUrl = typeof body.photoDataUrl === "string" ? body.photoDataUrl : "";
+  if (photoDataUrl) {
+    try {
+      await saveMemberPhoto(member.id, photoDataUrl);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível salvar a foto." }, { status: 400 });
+    }
+  }
+
+  try {
+    await getDb().insert(members).values(member);
+  } catch (error) {
+    if (photoDataUrl) await deleteMemberPhoto(member.id).catch(() => undefined);
+    throw error;
+  }
+  return NextResponse.json({ ...member, hasPhoto: Boolean(photoDataUrl) }, { status: 201 });
   } catch (error) {
     return leaderErrorResponse(error);
   }
