@@ -11,6 +11,7 @@ const photos: Record<string, string> = {
   "edna": "/membros/w12.webp",
   "eric": "/membros/m14.webp",
   "eric rodrigues": "/membros/m14.webp",
+  // Retrato individual padronizado para o diretório da mocidade.
   "estela": "/membros/estela.webp",
   "franciel": "/membros/m01.webp",
   "franciele": "/membros/w07.webp",
