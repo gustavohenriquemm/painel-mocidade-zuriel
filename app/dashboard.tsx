@@ -308,6 +308,23 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
     }
   }
 
+  async function deleteLeader(leader: Leader) {
+    const confirmed = window.confirm(`Excluir o usuário de ${leader.displayName} (@${leader.username})?\n\nO acesso será removido definitivamente, mas os cadastros de membros continuarão no painel.`);
+    if (!confirmed) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/leaders/${leader.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível excluir o usuário.");
+      setLeaders((current) => current.filter((item) => item.id !== leader.id));
+      showToast(`Usuário de ${leader.displayName} excluído.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Não foi possível excluir o usuário.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveModule<T extends { id: string }>(endpoint: string, draft: object, id: string | undefined, setter: (updater: (current: T[]) => T[]) => void) {
     setSaving(true);
     try {
@@ -486,7 +503,7 @@ export default function Dashboard({ user, signOutPath }: { user: { name: string;
               {activePage === "financeiro" && <FinancePage entries={finance} saving={saving} onSave={(draft, id) => saveModule("finance", draft, id, setFinance)} onDelete={(id) => deleteModule("finance", id, setFinance)} />}
               {activePage === "aniversariantes" && <BirthdaysPage members={members} />}
               {activePage === "relatorios" && <ReportsPage members={members} metrics={metrics} exportCsv={exportCsv} />}
-              {activePage === "lideranca" && <LeadershipPage leaders={leaders} currentProfile={profile} saving={saving} onCreate={createLeader} onToggle={toggleLeader} />}
+              {activePage === "lideranca" && <LeadershipPage leaders={leaders} currentProfile={profile} saving={saving} onCreate={createLeader} onToggle={toggleLeader} onDelete={deleteLeader} />}
               {activePage === "configuracoes" && <SettingsPage user={user} profile={profile} saving={saving} onSave={saveProfile} showToast={showToast} />}
             </>
           )}
@@ -711,7 +728,7 @@ function ReportsPage({ members, metrics, exportCsv }: { members: Member[]; metri
   );
 }
 
-function LeadershipPage({ leaders, currentProfile, saving, onCreate, onToggle }: { leaders: Leader[]; currentProfile: Leader | null; saving: boolean; onCreate: (draft: { displayName: string; username: string; password: string; accessRole: "lider" | "regente" }) => Promise<boolean>; onToggle: (leader: Leader) => void }) {
+function LeadershipPage({ leaders, currentProfile, saving, onCreate, onToggle, onDelete }: { leaders: Leader[]; currentProfile: Leader | null; saving: boolean; onCreate: (draft: { displayName: string; username: string; password: string; accessRole: "lider" | "regente" }) => Promise<boolean>; onToggle: (leader: Leader) => void; onDelete: (leader: Leader) => void }) {
   const emptySlots = Math.max(0, 10 - leaders.length);
   const [draft, setDraft] = useState({ displayName: "", username: "", password: "", accessRole: "lider" as "lider" | "regente" });
   async function submit(event: FormEvent) {
@@ -728,7 +745,7 @@ function LeadershipPage({ leaders, currentProfile, saving, onCreate, onToggle }:
         <div className="leader-card-top"><Avatar name={leader.displayName} large /><span className="leader-role">{roleLabel(leader.accessRole)}</span></div>
         <h3>{leader.displayName}</h3><p>{leader.ministry}</p><small>@{leader.username}</small>
         <div className="leader-status"><i />{leader.active ? "Acesso ativo" : "Acesso desativado"}</div>
-        {currentProfile?.accessRole === "administrador" && leader.accessRole !== "administrador" && <button className="leader-toggle" onClick={() => onToggle(leader)} disabled={saving}>{leader.active ? "Desativar" : "Reativar"}</button>}
+        {currentProfile?.accessRole === "administrador" && leader.accessRole !== "administrador" && <div className="leader-actions"><button className="leader-toggle" onClick={() => onToggle(leader)} disabled={saving}>{leader.active ? "Desativar" : "Reativar"}</button><button className="leader-delete" onClick={() => onDelete(leader)} disabled={saving}><Trash2 size={12} /> Excluir usuário</button></div>}
         {leader.id === currentProfile?.id && <b className="you-badge">Você</b>}
       </article>)}
       {Array.from({ length: emptySlots }).map((_, index) => <article className="panel leader-card empty-leader" key={`empty-${index}`}>
