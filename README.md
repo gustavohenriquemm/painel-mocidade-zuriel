@@ -22,3 +22,9 @@ npm run dev
 ```
 
 No ambiente local do Sites, abra `/signin-with-chatgpt?return_to=/` para autenticar o administrador de teste.
+
+## Acesso acadêmico da UniFECAF
+
+A rota `/avaliacao` usa o código armazenado no segredo `ZURIEL_UNIFECAF_REVIEW_CODE`. O acesso tem validade até 31 de dezembro de 2027 no horário de São Paulo. A sessão dura até oito horas e respeita o limite de validade.
+
+A rota exibe o painel de demonstração com dados fictícios. O HTML incorporado funciona em memória e não consulta as APIs de membros, liderança, financeiro ou projetos. Os acessos administrativos da igreja continuam sendo gerenciados no painel normal.
