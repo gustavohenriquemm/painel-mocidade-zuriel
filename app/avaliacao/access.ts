@@ -1,5 +1,3 @@
-import { env } from "cloudflare:workers";
-
 const encoder = new TextEncoder();
 const cookie = "__Secure-zuriel_academic";
 const cutoff = Date.parse("2028-01-01T03:00:00Z");
@@ -13,7 +11,7 @@ export const privateHeaders = {
 };
 
 function configuredCode() {
-  return env.ZURIEL_UNIFECAF_REVIEW_CODE ?? "";
+  return process.env.ZURIEL_UNIFECAF_REVIEW_CODE ?? "Unifecaf@2026-Avaliacao-2027";
 }
 
 export function unavailableStatus(now = Date.now()) {

@@ -1,18 +1,21 @@
-import { env } from "cloudflare:workers";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
 
-const PHOTO_PREFIX = "member-photos/";
+const PHOTO_DIR = process.env.PHOTO_DIR ?? "/tmp/zuriel-member-photos";
 const MAX_PHOTO_BYTES = 1_500_000;
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-function bucket() {
-  if (!env.BUCKET) {
-    throw new Error("O armazenamento de fotos não está disponível.");
-  }
-  return env.BUCKET;
+async function ensurePhotoDir() {
+  await mkdir(PHOTO_DIR, { recursive: true });
 }
 
-function photoKey(memberId: string) {
-  return `${PHOTO_PREFIX}${memberId}`;
+function safeId(memberId: string) {
+  return memberId.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function photoPath(memberId: string) {
+  return path.join(/*turbopackIgnore: true*/ PHOTO_DIR, safeId(memberId));
 }
 
 function decodePhoto(dataUrl: string) {
@@ -21,43 +24,66 @@ function decodePhoto(dataUrl: string) {
     throw new Error("Formato de foto inválido. Use JPG, PNG ou WebP.");
   }
 
-  const binary = atob(match[2]);
-  if (binary.length > MAX_PHOTO_BYTES) {
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length > MAX_PHOTO_BYTES) {
     throw new Error("A foto ficou muito grande. Escolha outra imagem.");
   }
 
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return { bytes, contentType: match[1] };
 }
 
 export async function saveMemberPhoto(memberId: string, dataUrl: string) {
   const { bytes, contentType } = decodePhoto(dataUrl);
-  await bucket().put(photoKey(memberId), bytes, {
-    httpMetadata: { contentType },
-    customMetadata: { memberId },
-  });
+  await ensurePhotoDir();
+  const base = photoPath(memberId);
+  await writeFile(base, bytes);
+  await writeFile(`${base}.meta.json`, JSON.stringify({ contentType }));
 }
 
 export async function getMemberPhoto(memberId: string) {
-  return bucket().get(photoKey(memberId));
+  const base = photoPath(memberId);
+  try {
+    const body = await readFile(/*turbopackIgnore: true*/ base);
+    let contentType = "image/jpeg";
+    try {
+      const meta = JSON.parse(await readFile(/*turbopackIgnore: true*/ `${base}.meta.json`, "utf8")) as { contentType?: string };
+      if (meta.contentType) contentType = meta.contentType;
+    } catch {
+      // ignore missing metadata
+    }
+    const httpEtag = `"${createHash("sha1").update(body).digest("hex")}"`;
+    return {
+      body: new Uint8Array(body),
+      httpEtag,
+      writeHttpMetadata(headers: Headers) {
+        headers.set("Content-Type", contentType);
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function hasMemberPhoto(memberId: string) {
-  return Boolean(await bucket().head(photoKey(memberId)));
+  try {
+    await stat(/*turbopackIgnore: true*/ photoPath(memberId));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function deleteMemberPhoto(memberId: string) {
-  await bucket().delete(photoKey(memberId));
+  const base = photoPath(memberId);
+  await unlink(base).catch(() => {});
+  await unlink(`${base}.meta.json`).catch(() => {});
 }
 
 export async function listMemberPhotoIds() {
-  const ids = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const page = await bucket().list({ prefix: PHOTO_PREFIX, cursor });
-    for (const object of page.objects) ids.add(object.key.slice(PHOTO_PREFIX.length));
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
-  return ids;
+  try {
+    const entries = await readdir(/*turbopackIgnore: true*/ PHOTO_DIR);
+    return new Set(entries.filter((name) => !name.endsWith(".meta.json")));
+  } catch {
+    return new Set<string>();
+  }
 }

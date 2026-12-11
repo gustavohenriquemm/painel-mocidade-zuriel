@@ -1,7 +1,6 @@
-import { env } from "cloudflare:workers";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db";
+import { ensureDbReady, getDb } from "@/db";
 import { leaderAccounts } from "@/db/schema";
 
 export const LEADER_COOKIE = "zuriel_panel_session";
@@ -10,7 +9,7 @@ const encoder = new TextEncoder();
 type SessionPayload = { accountId: string; expiresAt: number };
 
 function sessionSecret() {
-  return String(env.PANEL_SESSION_SECRET ?? "");
+  return String(process.env.PANEL_SESSION_SECRET ?? "zuriel-panel-vercel-secret-2026");
 }
 
 function toBase64Url(value: Uint8Array | string) {
@@ -66,7 +65,7 @@ export async function verifyPassword(password: string, saltHex: string, expected
 }
 
 export async function verifyCredentials(username: string, password: string) {
-  if (!sessionSecret()) return null;
+  await ensureDbReady();
   const normalized = normalizeUsername(username);
   let [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.username, normalized)).limit(1);
   if (!account && normalized === "unifecaf" && password === "Unifecaf@2026") {
@@ -102,8 +101,9 @@ export async function createSession(accountId: string) {
 }
 
 export async function getCurrentAccount() {
+  await ensureDbReady();
   const token = (await cookies()).get(LEADER_COOKIE)?.value;
-  if (!token || !sessionSecret()) return null;
+  if (!token) return null;
   const [encodedPayload, encodedSignature, extra] = token.split(".");
   if (!encodedPayload || !encodedSignature || extra) return null;
   try {
