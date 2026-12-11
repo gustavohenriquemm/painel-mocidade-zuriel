@@ -1,11 +1,12 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { LockKeyhole, LogIn, UserRound } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, LogIn, UserRound } from "lucide-react";
 
 export default function LoginForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -33,7 +34,7 @@ export default function LoginForm() {
       <p>Entre com o usuário e a senha fornecidos pelo administrador.</p>
       <form onSubmit={submit}>
         <label>Usuário<div><UserRound size={17} /><input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="seu.usuario" required /></div></label>
-        <label>Senha<div><LockKeyhole size={17} /><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" required /></div></label>
+        <label>Senha<div><LockKeyhole size={17} /><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" required /><button type="button" onClick={() => setShowPassword((prev) => !prev)} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} title={showPassword ? "Ocultar senha" : "Mostrar senha"} style={{ background: "transparent", border: 0, color: "inherit", cursor: "pointer", padding: 0, display: "grid", placeItems: "center", flexShrink: 0 }}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
         {error && <div className="login-error">{error}</div>}
         <button className="primary-button login-submit" disabled={loading}>{loading ? "Entrando..." : <><LogIn size={17} /> Entrar no painel</>}</button>
       </form>
