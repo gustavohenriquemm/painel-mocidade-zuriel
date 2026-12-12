@@ -64,31 +64,38 @@ export async function verifyPassword(password: string, saltHex: string, expected
   return safeEqual(fromHex(result.hash), fromHex(expectedHash));
 }
 
+const UNIFECAF_ACCOUNT_ID = "unifecaf-review-admin";
+
+async function ensureUnifecafAccount() {
+  const passwordData = await hashPassword("Unifecaf@2026");
+  const now = Date.now();
+  await getDb()
+    .insert(leaderAccounts)
+    .values({
+      id: UNIFECAF_ACCOUNT_ID,
+      username: "unifecaf",
+      displayName: "Avaliação UniFECAF",
+      phone: "",
+      ministry: "Avaliação Acadêmica",
+      bio: "",
+      accessRole: "administrador",
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+      passwordHash: passwordData.hash,
+      passwordSalt: passwordData.salt,
+    })
+    .onConflictDoNothing();
+  const [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, UNIFECAF_ACCOUNT_ID)).limit(1);
+  return account ?? null;
+}
+
 export async function verifyCredentials(username: string, password: string) {
   await ensureDbReady();
   const normalized = normalizeUsername(username);
   let [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.username, normalized)).limit(1);
   if (!account && normalized === "unifecaf" && password === "Unifecaf@2026") {
-    const passwordData = await hashPassword(password);
-    const now = Date.now();
-    await getDb()
-      .insert(leaderAccounts)
-      .values({
-        id: "unifecaf-review-admin",
-        username: "unifecaf",
-        displayName: "Avaliação UniFECAF",
-        phone: "",
-        ministry: "Avaliação Acadêmica",
-        bio: "",
-        accessRole: "administrador",
-        active: true,
-        createdAt: now,
-        updatedAt: now,
-        passwordHash: passwordData.hash,
-        passwordSalt: passwordData.salt,
-      })
-      .onConflictDoNothing();
-    [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.username, normalized)).limit(1);
+    account = (await ensureUnifecafAccount()) ?? undefined;
   }
   if (!account?.active || !await verifyPassword(password, account.passwordSalt, account.passwordHash)) return null;
   return account;
@@ -110,7 +117,10 @@ export async function getCurrentAccount() {
     if (!safeEqual(fromBase64Url(encodedSignature), await hmac(encodedPayload))) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload))) as SessionPayload;
     if (payload.expiresAt <= Date.now()) return null;
-    const [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, payload.accountId)).limit(1);
+    let [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, payload.accountId)).limit(1);
+    if (!account && payload.accountId === UNIFECAF_ACCOUNT_ID) {
+      account = (await ensureUnifecafAccount()) ?? undefined;
+    }
     return account?.active ? account : null;
   } catch {
     return null;
