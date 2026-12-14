@@ -3,13 +3,14 @@ import { asc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leaderAccounts } from "@/db/schema";
 import { leaderErrorResponse, MAX_LEADERS, requireAdministrator, requireLeaderAccess } from "@/app/leader-access";
-import { hashPassword, normalizeUsername } from "@/app/local-auth";
+import { ensureDefaultLeaderAccounts, hashPassword, normalizeUsername } from "@/app/local-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     await requireLeaderAccess();
+    await ensureDefaultLeaderAccounts();
     const leaders = await getDb()
       .select({
         id: leaderAccounts.id,

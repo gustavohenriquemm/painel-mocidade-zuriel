@@ -64,39 +64,99 @@ export async function verifyPassword(password: string, saltHex: string, expected
   return safeEqual(fromHex(result.hash), fromHex(expectedHash));
 }
 
-const UNIFECAF_ACCOUNT_ID = "unifecaf-review-admin";
+type DefaultLeaderSeed = {
+  id: string;
+  username: string;
+  displayName: string;
+  ministry: string;
+  accessRole: "administrador" | "lider" | "regente";
+  password: string;
+};
 
-async function ensureUnifecafAccount() {
-  const passwordData = await hashPassword("Unifecaf@2026");
+const DEFAULT_LEADER_ACCOUNTS: DefaultLeaderSeed[] = [
+  {
+    id: "admin-zuriel",
+    username: "admin",
+    displayName: "Administrador Zuriel",
+    ministry: "Liderança",
+    accessRole: "administrador",
+    password: process.env.ZURIEL_ADMIN_PASSWORD ?? "Zuriel@2026",
+  },
+  {
+    id: "leader-victor",
+    username: "victor",
+    displayName: "Victor",
+    ministry: "Liderança",
+    accessRole: "administrador",
+    password: process.env.ZURIEL_LEADER_PASSWORD ?? "Zuriel@2026",
+  },
+  {
+    id: "leader-matheus",
+    username: "matheus",
+    displayName: "Matheus",
+    ministry: "Liderança",
+    accessRole: "lider",
+    password: process.env.ZURIEL_LEADER_PASSWORD ?? "Zuriel@2026",
+  },
+  {
+    id: "leader-yasmin",
+    username: "yasmin",
+    displayName: "Yasmin Gabrielly",
+    ministry: "Regência",
+    accessRole: "regente",
+    password: process.env.ZURIEL_LEADER_PASSWORD ?? "Zuriel@2026",
+  },
+  {
+    id: "leader-renata",
+    username: "renata",
+    displayName: "Renata Matheus",
+    ministry: "Regência",
+    accessRole: "regente",
+    password: process.env.ZURIEL_LEADER_PASSWORD ?? "Zuriel@2026",
+  },
+  {
+    id: "unifecaf-review-admin",
+    username: "unifecaf",
+    displayName: "Avaliação UniFECAF",
+    ministry: "Avaliação Acadêmica",
+    accessRole: "administrador",
+    password: process.env.ZURIEL_UNIFECAF_PASSWORD ?? "Unifecaf@2026",
+  },
+];
+
+export async function ensureDefaultLeaderAccounts() {
+  await ensureDbReady();
+  const db = getDb();
+  const existing = await db.select({ id: leaderAccounts.id }).from(leaderAccounts);
+  const existingIds = new Set(existing.map((row) => row.id));
   const now = Date.now();
-  await getDb()
-    .insert(leaderAccounts)
-    .values({
-      id: UNIFECAF_ACCOUNT_ID,
-      username: "unifecaf",
-      displayName: "Avaliação UniFECAF",
-      phone: "",
-      ministry: "Avaliação Acadêmica",
-      bio: "",
-      accessRole: "administrador",
-      active: true,
-      createdAt: now,
-      updatedAt: now,
-      passwordHash: passwordData.hash,
-      passwordSalt: passwordData.salt,
-    })
-    .onConflictDoNothing();
-  const [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, UNIFECAF_ACCOUNT_ID)).limit(1);
-  return account ?? null;
+  for (const seed of DEFAULT_LEADER_ACCOUNTS) {
+    if (existingIds.has(seed.id)) continue;
+    const passwordData = await hashPassword(seed.password);
+    await db
+      .insert(leaderAccounts)
+      .values({
+        id: seed.id,
+        username: seed.username,
+        displayName: seed.displayName,
+        phone: "",
+        ministry: seed.ministry,
+        bio: "",
+        accessRole: seed.accessRole,
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+        passwordHash: passwordData.hash,
+        passwordSalt: passwordData.salt,
+      })
+      .onConflictDoNothing();
+  }
 }
 
 export async function verifyCredentials(username: string, password: string) {
-  await ensureDbReady();
+  await ensureDefaultLeaderAccounts();
   const normalized = normalizeUsername(username);
-  let [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.username, normalized)).limit(1);
-  if (!account && normalized === "unifecaf" && password === "Unifecaf@2026") {
-    account = (await ensureUnifecafAccount()) ?? undefined;
-  }
+  const [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.username, normalized)).limit(1);
   if (!account?.active || !await verifyPassword(password, account.passwordSalt, account.passwordHash)) return null;
   return account;
 }
@@ -108,7 +168,7 @@ export async function createSession(accountId: string) {
 }
 
 export async function getCurrentAccount() {
-  await ensureDbReady();
+  await ensureDefaultLeaderAccounts();
   const token = (await cookies()).get(LEADER_COOKIE)?.value;
   if (!token) return null;
   const [encodedPayload, encodedSignature, extra] = token.split(".");
@@ -117,10 +177,7 @@ export async function getCurrentAccount() {
     if (!safeEqual(fromBase64Url(encodedSignature), await hmac(encodedPayload))) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload))) as SessionPayload;
     if (payload.expiresAt <= Date.now()) return null;
-    let [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, payload.accountId)).limit(1);
-    if (!account && payload.accountId === UNIFECAF_ACCOUNT_ID) {
-      account = (await ensureUnifecafAccount()) ?? undefined;
-    }
+    const [account] = await getDb().select().from(leaderAccounts).where(eq(leaderAccounts.id, payload.accountId)).limit(1);
     return account?.active ? account : null;
   } catch {
     return null;
